@@ -1,0 +1,453 @@
+import { byId } from './dom.ts';
+import { SOUND } from './sound.ts';
+import { LAB_META_LIST, type LabId } from './types.ts';
+import {
+    applyCellPreset,
+    CELL_PRESETS,
+    createInitialTranscriptionState,
+    evaluateTranscription,
+    type CellTypePreset,
+    type TranscriptionState,
+} from './transcription-model.ts';
+import {
+    createInitialGametogenesisState,
+    GAMETOGENESIS_STAGES,
+    getGametogenesisStage,
+    type GametogenesisState,
+} from './gametogenesis-model.ts';
+import {
+    computeReplicationSnapshot,
+    createInitialReplicationState,
+    type EnzymeHighlight,
+    type ReplicationState,
+} from './replication-model.ts';
+import {
+    computeActionPotentialSnapshot,
+    createInitialActionPotentialState,
+    MAX_TIME_MS,
+    THRESHOLD_STIMULUS,
+    type ActionPotentialState,
+} from './action-potential-model.ts';
+import {
+    renderActionPotentialSvg,
+    renderGametogenesisSvg,
+    renderReplicationSvg,
+    renderTranscriptionSvg,
+} from './renderers.ts';
+
+let activeLab: LabId = 'transcription';
+let trState: TranscriptionState = createInitialTranscriptionState();
+let gmState: GametogenesisState = createInitialGametogenesisState();
+let repState: ReplicationState = createInitialReplicationState();
+let apState: ActionPotentialState = createInitialActionPotentialState();
+
+let lastFrameMs = 0;
+
+function stopAllAnimations(): void {
+    trState.isPlaying = false;
+    gmState.isPlaying = false;
+    repState.isPlaying = false;
+    apState.isPlaying = false;
+}
+
+function renderStage(): void {
+    const stageEl = byId<HTMLDivElement>('svg-stage');
+    if (activeLab === 'transcription') {
+        stageEl.innerHTML = renderTranscriptionSvg(trState);
+    } else if (activeLab === 'gametogenesis') {
+        stageEl.innerHTML = renderGametogenesisSvg(gmState);
+    } else if (activeLab === 'replication') {
+        stageEl.innerHTML = renderReplicationSvg(repState);
+    } else {
+        stageEl.innerHTML = renderActionPotentialSvg(apState);
+    }
+}
+
+function renderHeader(): void {
+    const meta = LAB_META_LIST.find((m) => m.id === activeLab) ?? LAB_META_LIST[0]!;
+    byId('lab-title').textContent = `${meta.icon} ${meta.title}`;
+    byId('lab-subtitle').textContent = meta.subtitle;
+
+    document.querySelectorAll<HTMLButtonElement>('.lab-tab').forEach((btn) => {
+        const isCurrent = btn.dataset.lab === activeLab;
+        btn.classList.toggle('active', isCurrent);
+        btn.setAttribute('aria-selected', String(isCurrent));
+    });
+}
+
+function renderControlPanel(): void {
+    const panel = byId<HTMLDivElement>('control-panel');
+
+    if (activeLab === 'transcription') {
+        const ev = evaluateTranscription(trState);
+        panel.innerHTML = `
+          <div class="panel-section">
+            <div class="section-label">① 分子を組み立ててみよう（クリックでON/OFF）</div>
+            <div class="toggle-grid">
+              <button type="button" class="toggle-btn ${trState.hasGTF ? 'on' : ''}" data-action="tr-gtf">
+                <span class="toggle-dot"></span><span>① 基本転写因子</span>
+              </button>
+              <button type="button" class="toggle-btn ${trState.hasPolII ? 'on' : ''}" data-action="tr-pol">
+                <span class="toggle-dot"></span><span>② RNAポリメラーゼ</span>
+              </button>
+              <button type="button" class="toggle-btn ${trState.hasActivator ? 'on' : ''}" data-action="tr-act">
+                <span class="toggle-dot"></span><span>③ 転写調節因子</span>
+              </button>
+              <button type="button" class="toggle-btn ${trState.isDnaLooped ? 'on' : ''}" data-action="tr-loop">
+                <span class="toggle-dot"></span><span>④ DNAを屈曲させる</span>
+              </button>
+            </div>
+            <div class="action-row">
+              <button type="button" class="primary-btn" data-action="tr-play">${trState.isPlaying ? '⏸ 停止' : '▶ 転写を再生'}</button>
+              <button type="button" class="secondary-btn" data-action="tr-reset">↺ リセット</button>
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <div class="section-label">② 細胞分化プリセット（同じDNAで違いを比較！）</div>
+            <div class="preset-list">
+              ${CELL_PRESETS.map(
+                  (p) => `
+                <button type="button" class="preset-btn ${trState.cellPreset === p.id ? 'active' : ''}" data-action="tr-preset" data-preset="${p.id}">
+                  ${p.label}
+                </button>`,
+              ).join('')}
+            </div>
+          </div>
+
+          <div class="info-card level-${ev.level}">
+            <div class="info-title">${ev.headline}</div>
+            <p class="info-body">${ev.explanation}</p>
+            <div class="info-tip">💡 ${ev.tip}</div>
+          </div>`;
+        return;
+    }
+
+    if (activeLab === 'gametogenesis') {
+        const st = getGametogenesisStage(gmState.stageIndex);
+        const isSperm = gmState.mode === 'sperm';
+        panel.innerHTML = `
+          <div class="panel-section">
+            <div class="section-label">① 精子形成と卵形成を切り替え</div>
+            <div class="segmented-row">
+              <button type="button" class="seg-btn ${isSperm ? 'active' : ''}" data-action="gm-mode" data-mode="sperm">♂ 精子形成（均等・4個）</button>
+              <button type="button" class="seg-btn ${!isSperm ? 'active' : ''}" data-action="gm-mode" data-mode="egg">♀ 卵形成（不等・1個＋極体）</button>
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <div class="section-label">② 分裂ステップを進める（${gmState.stageIndex + 1} / ${GAMETOGENESIS_STAGES.length}）</div>
+            <input type="range" id="gm-slider" class="range-input" min="0" max="${GAMETOGENESIS_STAGES.length - 1}" step="1" value="${gmState.stageIndex}" aria-label="生殖細胞形成のステップ"/>
+            <div class="action-row">
+              <button type="button" class="secondary-btn" data-action="gm-prev" ${gmState.stageIndex === 0 ? 'disabled' : ''}>◀ 前へ</button>
+              <button type="button" class="primary-btn" data-action="gm-play">${gmState.isPlaying ? '⏸ 停止' : '▶ 自動再生'}</button>
+              <button type="button" class="secondary-btn" data-action="gm-next" ${gmState.stageIndex === GAMETOGENESIS_STAGES.length - 1 ? 'disabled' : ''}>次へ ▶</button>
+            </div>
+            <button type="button" class="accent-btn" data-action="gm-shuffle">🎲 相同染色体の並びをシャッフル（独立の法則）</button>
+          </div>
+
+          <div class="info-card">
+            <div class="info-meta">${st.divisionType}</div>
+            <div class="info-title">${isSperm ? st.spermName : st.eggName}</div>
+            <p class="info-body">${isSperm ? st.spermSummary : st.eggSummary}</p>
+            <div class="info-tip">💡 ${st.keyPoint}</div>
+          </div>`;
+        return;
+    }
+
+    if (activeLab === 'replication') {
+        const snap = computeReplicationSnapshot(repState);
+        const enzymes: readonly { id: EnzymeHighlight; label: string }[] = [
+            { id: 'all', label: 'すべて' },
+            { id: 'helicase', label: 'ヘリカーゼ' },
+            { id: 'primase', label: 'プライマーゼ' },
+            { id: 'polymerase', label: 'DNAポリメラーゼ' },
+            { id: 'ligase', label: 'DNAリガーゼ' },
+        ];
+        panel.innerHTML = `
+          <div class="panel-section">
+            <div class="section-label">① 複製フォークを進める（進行度 ${Math.round(repState.progress)}%）</div>
+            <input type="range" id="rep-slider" class="range-input" min="0" max="100" step="1" value="${Math.round(repState.progress)}" aria-label="DNA複製の進行度"/>
+            <div class="action-row">
+              <button type="button" class="primary-btn" data-action="rep-play">${repState.isPlaying ? '⏸ 停止' : '▶ 複製を再生'}</button>
+              <button type="button" class="secondary-btn" data-action="rep-reset">↺ 最初から</button>
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <div class="section-label">② 注目する酵素をハイライト</div>
+            <div class="chip-grid">
+              ${enzymes
+                  .map(
+                      (e) => `
+                <button type="button" class="chip-btn ${repState.highlight === e.id ? 'active' : ''}" data-action="rep-hl" data-hl="${e.id}">${e.label}</button>`,
+                  )
+                  .join('')}
+            </div>
+          </div>
+
+          <div class="info-card">
+            <div class="info-title">${snap.phaseTitle}</div>
+            <p class="info-body">${snap.explanation}</p>
+            <div class="info-tip">🔬 ${snap.enzymeDescription}</div>
+          </div>`;
+        return;
+    }
+
+    // action-potential
+    const snap = computeActionPotentialSnapshot(apState);
+    panel.innerHTML = `
+      <div class="panel-section">
+        <div class="section-label">① 刺激の強さ（閾値 = ${THRESHOLD_STIMULUS}）</div>
+        <div class="slider-header">
+          <span>強さ：<strong>${apState.stimulusStrength}</strong></span>
+          <span class="badge ${apState.stimulusStrength >= THRESHOLD_STIMULUS ? 'ok' : 'warn'}">${apState.stimulusStrength >= THRESHOLD_STIMULUS ? '閾値以上（発火！）' : '閾値未満（不発）'}</span>
+        </div>
+        <input type="range" id="ap-stim-slider" class="range-input" min="10" max="100" step="5" value="${apState.stimulusStrength}" aria-label="刺激の強さ"/>
+        <div class="action-row">
+          <button type="button" class="primary-btn" data-action="ap-trigger">⚡ 刺激を与える！</button>
+          <button type="button" class="secondary-btn" data-action="ap-play">${apState.isPlaying ? '⏸ 停止' : '▶ 続きを再生'}</button>
+        </div>
+      </div>
+
+      <div class="panel-section">
+        <div class="section-label">② 時間スライダー（${apState.timeMs.toFixed(1)} ms）＆神経タイプ</div>
+        <input type="range" id="ap-time-slider" class="range-input" min="0" max="${MAX_TIME_MS}" step="0.1" value="${apState.timeMs.toFixed(1)}" aria-label="経過時間"/>
+        <div class="segmented-row">
+          <button type="button" class="seg-btn ${apState.nerveType === 'unmyelinated' ? 'active' : ''}" data-action="ap-nerve" data-nerve="unmyelinated">無髄神経（通常）</button>
+          <button type="button" class="seg-btn ${apState.nerveType === 'myelinated' ? 'active' : ''}" data-action="ap-nerve" data-nerve="myelinated">有髄神経（跳躍伝導）</button>
+        </div>
+      </div>
+
+      <div class="info-card">
+        <div class="info-title">${snap.phaseLabel}</div>
+        <p class="info-body">${snap.explanation}</p>
+        <div class="info-tip">💡 刺激を「35（閾値未満）」と「40 / 100（閾値以上）」で比べると「全か無かの法則」が体感できるよ！</div>
+      </div>`;
+}
+
+function renderAll(): void {
+    renderHeader();
+    renderStage();
+    renderControlPanel();
+}
+
+function handlePanelClick(event: MouseEvent): void {
+    const target = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-action]');
+    if (!target) return;
+    const action = target.dataset.action;
+
+    if (action === 'tr-gtf') {
+        trState.hasGTF = !trState.hasGTF;
+        trState.cellPreset = 'custom';
+        trState.mrnaProgress = 0;
+        SOUND.playBind();
+    } else if (action === 'tr-pol') {
+        trState.hasPolII = !trState.hasPolII;
+        trState.cellPreset = 'custom';
+        trState.mrnaProgress = 0;
+        if (trState.hasPolII && !trState.hasGTF) SOUND.playBlocked();
+        else SOUND.playBind();
+    } else if (action === 'tr-act') {
+        trState.hasActivator = !trState.hasActivator;
+        trState.cellPreset = 'custom';
+        SOUND.playBind();
+    } else if (action === 'tr-loop') {
+        trState.isDnaLooped = !trState.isDnaLooped;
+        trState.cellPreset = 'custom';
+        const ev = evaluateTranscription(trState);
+        if (ev.loopEffective) SOUND.playSpark();
+        else SOUND.playClick();
+    } else if (action === 'tr-play') {
+        const ev = evaluateTranscription(trState);
+        if (ev.level === 'none') {
+            SOUND.playBlocked();
+            return;
+        }
+        trState.isPlaying = !trState.isPlaying;
+        if (trState.isPlaying && trState.mrnaProgress >= 100) trState.mrnaProgress = 0;
+        SOUND.playClick();
+    } else if (action === 'tr-reset') {
+        trState = createInitialTranscriptionState();
+        SOUND.playClick();
+    } else if (action === 'tr-preset') {
+        const presetId = (target.dataset.preset ?? 'custom') as CellTypePreset;
+        trState = applyCellPreset(trState, presetId);
+        const ev = evaluateTranscription(trState);
+        if (ev.level === 'high') SOUND.playSpark();
+        else if (ev.level === 'none') SOUND.playBlocked();
+        else SOUND.playClick();
+    } else if (action === 'gm-mode') {
+        gmState.mode = target.dataset.mode === 'egg' ? 'egg' : 'sperm';
+        SOUND.playClick();
+    } else if (action === 'gm-prev') {
+        gmState.isPlaying = false;
+        gmState.stageIndex = Math.max(0, gmState.stageIndex - 1);
+        SOUND.playStep();
+    } else if (action === 'gm-next') {
+        gmState.isPlaying = false;
+        gmState.stageIndex = Math.min(GAMETOGENESIS_STAGES.length - 1, gmState.stageIndex + 1);
+        SOUND.playStep();
+    } else if (action === 'gm-play') {
+        gmState.isPlaying = !gmState.isPlaying;
+        if (gmState.isPlaying && gmState.stageIndex >= GAMETOGENESIS_STAGES.length - 1) {
+            gmState.stageIndex = 0;
+        }
+        SOUND.playClick();
+    } else if (action === 'gm-shuffle') {
+        gmState.assortmentPattern = gmState.assortmentPattern === 0 ? 1 : 0;
+        SOUND.playBind();
+    } else if (action === 'rep-play') {
+        repState.isPlaying = !repState.isPlaying;
+        if (repState.isPlaying && repState.progress >= 100) repState.progress = 0;
+        SOUND.playClick();
+    } else if (action === 'rep-reset') {
+        repState.isPlaying = false;
+        repState.progress = 0;
+        SOUND.playClick();
+    } else if (action === 'rep-hl') {
+        repState.highlight = (target.dataset.hl ?? 'all') as EnzymeHighlight;
+        SOUND.playClick();
+    } else if (action === 'ap-trigger') {
+        apState.timeMs = 0.2;
+        apState.isPlaying = true;
+        apState.hasTriggered = true;
+        if (apState.stimulusStrength >= THRESHOLD_STIMULUS) SOUND.playSpark();
+        else SOUND.playBlocked();
+    } else if (action === 'ap-play') {
+        apState.isPlaying = !apState.isPlaying;
+        if (apState.isPlaying && apState.timeMs >= MAX_TIME_MS) apState.timeMs = 0;
+        SOUND.playClick();
+    } else if (action === 'ap-nerve') {
+        apState.nerveType = target.dataset.nerve === 'myelinated' ? 'myelinated' : 'unmyelinated';
+        SOUND.playClick();
+    }
+
+    renderAll();
+}
+
+function handlePanelInput(event: Event): void {
+    const input = event.target as HTMLInputElement | null;
+    if (!input) return;
+
+    if (input.id === 'gm-slider') {
+        gmState.isPlaying = false;
+        gmState.stageIndex = Number(input.value);
+        renderAll();
+    } else if (input.id === 'rep-slider') {
+        repState.isPlaying = false;
+        repState.progress = Number(input.value);
+        renderStage();
+        const label = document.querySelector('#control-panel .section-label');
+        if (label) label.textContent = `① 複製フォークを進める（進行度 ${Math.round(repState.progress)}%）`;
+        const snap = computeReplicationSnapshot(repState);
+        const titleEl = document.querySelector('#control-panel .info-title');
+        const bodyEl = document.querySelector('#control-panel .info-body');
+        if (titleEl) titleEl.textContent = snap.phaseTitle;
+        if (bodyEl) bodyEl.textContent = snap.explanation;
+    } else if (input.id === 'ap-stim-slider') {
+        apState.stimulusStrength = Number(input.value);
+        renderAll();
+    } else if (input.id === 'ap-time-slider') {
+        apState.isPlaying = false;
+        apState.timeMs = Number(input.value);
+        renderAll();
+    }
+}
+
+let gmAccumSec = 0;
+
+function tick(nowMs: number): void {
+    const dt = lastFrameMs === 0 ? 0.016 : Math.min(0.08, (nowMs - lastFrameMs) / 1000);
+    lastFrameMs = nowMs;
+
+    if (activeLab === 'transcription' && trState.isPlaying) {
+        const ev = evaluateTranscription(trState);
+        if (ev.level === 'none') {
+            trState.isPlaying = false;
+        } else {
+            const speed = ev.level === 'high' ? 42 : 11; // 高発現は圧倒的に速い！
+            trState.mrnaProgress += speed * dt;
+            if (trState.mrnaProgress >= 100) {
+                trState.mrnaProgress = 0; // ループ再生して次々とmRNA合成
+            }
+            renderStage();
+        }
+    } else if (activeLab === 'gametogenesis' && gmState.isPlaying) {
+        gmAccumSec += dt;
+        if (gmAccumSec >= 1.7) {
+            gmAccumSec = 0;
+            if (gmState.stageIndex < GAMETOGENESIS_STAGES.length - 1) {
+                gmState.stageIndex += 1;
+                SOUND.playStep();
+                renderAll();
+            } else {
+                gmState.isPlaying = false;
+                renderAll();
+            }
+        }
+    } else if (activeLab === 'replication' && repState.isPlaying) {
+        repState.progress += 18 * dt;
+        if (repState.progress >= 100) {
+            repState.progress = 100;
+            repState.isPlaying = false;
+            renderAll();
+        } else {
+            renderStage();
+            const slider = document.getElementById('rep-slider') as HTMLInputElement | null;
+            if (slider) slider.value = String(Math.round(repState.progress));
+        }
+    } else if (activeLab === 'action-potential' && apState.isPlaying) {
+        apState.timeMs += 2.2 * dt;
+        if (apState.timeMs >= MAX_TIME_MS) {
+            apState.timeMs = MAX_TIME_MS;
+            apState.isPlaying = false;
+            renderAll();
+        } else {
+            renderStage();
+            const slider = document.getElementById('ap-time-slider') as HTMLInputElement | null;
+            if (slider) slider.value = apState.timeMs.toFixed(1);
+        }
+    }
+
+    window.requestAnimationFrame(tick);
+}
+
+function init(): void {
+    const tabContainer = byId<HTMLDivElement>('lab-tabs');
+    tabContainer.innerHTML = LAB_META_LIST.map(
+        (lab) => `
+      <button type="button" class="lab-tab ${lab.id === activeLab ? 'active' : ''}" data-lab="${lab.id}" role="tab" aria-selected="${lab.id === activeLab}">
+        <span class="tab-icon">${lab.icon}</span>
+        <span>${lab.shortTitle}</span>
+      </button>`,
+    ).join('');
+
+    tabContainer.addEventListener('click', (e) => {
+        const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('.lab-tab');
+        if (!btn) return;
+        const nextLab = btn.dataset.lab as LabId | undefined;
+        if (!nextLab || nextLab === activeLab) return;
+        stopAllAnimations();
+        activeLab = nextLab;
+        SOUND.playClick();
+        renderAll();
+    });
+
+    const muteBtn = byId<HTMLButtonElement>('sound-toggle');
+    muteBtn.addEventListener('click', () => {
+        const muted = SOUND.toggleMute();
+        muteBtn.textContent = muted ? '🔇 音OFF' : '🔊 音ON';
+        muteBtn.setAttribute('aria-pressed', String(!muted));
+        if (!muted) SOUND.playClick();
+    });
+
+    const panel = byId<HTMLDivElement>('control-panel');
+    panel.addEventListener('click', handlePanelClick);
+    panel.addEventListener('input', handlePanelInput);
+
+    renderAll();
+    window.requestAnimationFrame(tick);
+}
+
+init();

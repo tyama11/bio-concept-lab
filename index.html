@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>うごかす高校生物ラボ｜転写調節・生殖細胞形成・DNA複製・活動電位</title>
+  <link rel="stylesheet" href="css/styles.css?v=20261227-1">
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">🧬 うごかす高校生物ラボ</div>
+    <nav id="lab-tabs" class="lab-tabs" role="tablist" aria-label="生物シミュレーター切替"></nav>
+    <button type="button" id="sound-toggle" class="sound-btn" aria-pressed="true">🔊 音ON</button>
+  </header>
+
+  <main class="workspace">
+    <section class="stage-column" aria-live="polite">
+      <div class="stage-heading">
+        <h1 id="lab-title">真核生物の転写調節ラボ</h1>
+        <p id="lab-subtitle">基本転写因子・エンハンサー・DNAの屈曲で転写スイッチを動かそう</p>
+      </div>
+      <div id="svg-stage" class="svg-stage"></div>
+    </section>
+
+    <aside id="control-panel" class="control-panel" aria-label="シミュレーター操作パネル"></aside>
+  </main>
+
+  <script type="module" src="js/app.js?v=20261227-1"></script>
+</body>
+</html>
