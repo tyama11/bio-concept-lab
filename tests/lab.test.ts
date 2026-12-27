@@ -124,11 +124,80 @@ test('活動電位：全か無かの法則（閾値未満は不発、閾値以�
     assert.ok(furthestMyel > furthestUnmyel);
 });
 
-test('SVGレンダラー：4つのラボすべてが有効なSVG文字列を出力する', () => {
+test('SVGレンダラー：4つのラボすべてと各思考実験モードが有効なSVG文字列を出力する', () => {
     assert.ok(renderTranscriptionSvg(createInitialTranscriptionState()).includes('<svg'));
-    assert.ok(renderGametogenesisSvg({ mode: 'egg', stageIndex: 4, assortmentPattern: 1, isPlaying: false }).includes('<svg'));
-    assert.ok(renderReplicationSvg(createInitialReplicationState()).includes('<svg'));
-    assert.ok(renderActionPotentialSvg(createInitialActionPotentialState()).includes('<svg'));
+    assert.ok(
+        renderTranscriptionSvg({
+            ...createInitialTranscriptionState(),
+            hasGTF: true,
+            hasPolII: true,
+            whatIfNoRegulator: true,
+        }).includes('仮想実験'),
+    );
+    assert.ok(
+        renderGametogenesisSvg({
+            mode: 'egg',
+            stageIndex: 4,
+            assortmentPattern: 1,
+            whatIf: 'equal-egg',
+            isPlaying: false,
+        }).includes('均等分裂'),
+    );
+    assert.ok(
+        renderGametogenesisSvg({
+            mode: 'sperm',
+            stageIndex: 4,
+            assortmentPattern: 0,
+            whatIf: 'no-meiosis',
+            isPlaying: false,
+        }).includes('4n'),
+    );
+    assert.ok(
+        renderReplicationSvg({
+            ...createInitialReplicationState(),
+            progress: 60,
+            whatIfBidirectional: true,
+        }).includes('仮想'),
+    );
+    assert.ok(
+        renderActionPotentialSvg({
+            ...createInitialActionPotentialState(),
+            timeMs: 3.0,
+            whatIfNoRefractory: true,
+        }).includes('不応期なし'),
+    );
+});
+
+test('高校生物範囲ガード：大学レベル・範囲外用語が画面表示コードに含まれないこと', () => {
+    const srcFiles = [
+        'src/transcription-model.ts',
+        'src/gametogenesis-model.ts',
+        'src/replication-model.ts',
+        'src/action-potential-model.ts',
+        'src/renderers.ts',
+        'src/app.ts',
+    ];
+    const forbiddenTerms = [
+        'TATAボックス',
+        'RNAポリメラーゼⅡ',
+        '姉妹染色分体',
+        'プライマーゼ',
+        '不活性化',
+        '電位依存性',
+        '基底レベル',
+        '還元分裂',
+        'ニック',
+    ];
+    for (const file of srcFiles) {
+        const content = readFileSync(join(rootDir, file), 'utf8');
+        for (const term of forbiddenTerms) {
+            assert.equal(
+                content.includes(term),
+                false,
+                `${file} に高校生物範囲外の用語「${term}」が含まれています`,
+            );
+        }
+    }
 });
 
 test('DOM ID整合性＆キャッシュバスティング(?v=)一致テスト', () => {

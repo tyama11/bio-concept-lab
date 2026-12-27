@@ -1,13 +1,14 @@
                                                                     
 
                                      
-                                                  
-                                           
-                                                  
-                                                       
+                                                    
+                                            
+                                                    
+                                                
+                                                              
                                
                        
-                                      
+                                        
  
 
                                                            
@@ -39,7 +40,7 @@ export const CELL_PRESETS                            = [
         id: 'liver',
         label: '肝細胞（アルブミン遺伝子）',
         geneName: 'アルブミン遺伝子',
-        description: '肝細胞には「アルブミン用エンハンサー」に結合する転写調節因子があるため、DNAが屈曲して大量のmRNAが転写されます。',
+        description: '肝細胞にはアルブミン遺伝子のエンハンサーに結合する転写調節因子があるため、DNAが屈曲して大量のmRNAが転写されます。',
         hasGTF: true,
         hasPolII: true,
         hasActivator: true,
@@ -49,7 +50,7 @@ export const CELL_PRESETS                            = [
         id: 'lens',
         label: '水晶体細胞（アルブミン遺伝子）',
         geneName: 'アルブミン遺伝子',
-        description: '水晶体細胞も全く同じアルブミン遺伝子（DNA）を持っていますが、対応する転写調節因子がないため、ほとんど転写されません（代わりにクリスタリン遺伝子が働きます）。',
+        description: '水晶体細胞も同じアルブミン遺伝子を持っていますが、対応する転写調節因子がないためほとんど転写されません（代わりにクリスタリン遺伝子が働きます）。',
         hasGTF: true,
         hasPolII: true,
         hasActivator: false,
@@ -57,9 +58,9 @@ export const CELL_PRESETS                            = [
     },
     {
         id: 'neuron',
-        label: '神経細胞（基本転写因子のみ欠損実験）',
+        label: '基本転写因子がない場合（比較実験）',
         geneName: 'アルブミン遺伝子',
-        description: 'エンハンサーに調節因子があっても、プロモーターに「基本転写因子」が結合していなければRNAポリメラーゼは結合できず、転写は完全にゼロになります。',
+        description: 'エンハンサーに転写調節因子があっても、プロモーターに基本転写因子が結合していなければRNAポリメラーゼは結合できず、転写は起きません。',
         hasGTF: false,
         hasPolII: true,
         hasActivator: true,
@@ -73,17 +74,31 @@ export function createInitialTranscriptionState()                     {
         hasPolII: false,
         hasActivator: false,
         isDnaLooped: false,
+        whatIfNoRegulator: false,
         cellPreset: 'custom',
         isPlaying: false,
         mrnaProgress: 0,
     };
 }
 
-/** 現在の分子の組み立て状態から、転写の成否・速度・解説を厳密に評価する */
+/** 現在の分子の組み立て状態から、転写の成否・速度・解説を評価する（高校生物範囲準拠） */
 export function evaluateTranscription(state                    )                          {
-    // RNAポリメラーゼは基本転写因子がないとプロモーターに結合できない
     const polBound = state.hasGTF && state.hasPolII;
     const loopEffective = polBound && state.hasActivator && state.isDnaLooped;
+
+    // 思考実験モード：もし基本転写因子だけで100%転写できたら？
+    if (state.whatIfNoRegulator && polBound) {
+        return {
+            level: 'high',
+            ratePercent: 100,
+            polBound: true,
+            loopEffective: false,
+            statusBadge: '⚠️ 仮想実験：全細胞で暴走 100%',
+            headline: 'もし基本転写因子だけで十分なら…全細胞で同じタンパク質が作られる！',
+            explanation: '基本転写因子は体のすべての細胞に共通して存在します。もしこれだけで大量に転写できてしまうと、目の水晶体や神経細胞でも肝臓のアルブミンが作られ、細胞の分化（役割分担）ができなくなります！',
+            tip: 'だから実際の生物は「共通の基本転写因子（土台）」＋「細胞ごとに異なる転写調節因子（本スイッチ）」の2段階になっているんだ！',
+        };
+    }
 
     if (!state.hasGTF && state.hasPolII) {
         return {
@@ -93,7 +108,7 @@ export function evaluateTranscription(state                    )                
             loopEffective: false,
             statusBadge: '転写量 0%（結合不可）',
             headline: 'RNAポリメラーゼがプロモーターに結合できない！',
-            explanation: '真核生物のRNAポリメラーゼは、単独ではプロモーター（TATAボックス）を認識できません。先に「基本転写因子」が結合して足場（目印）を作る必要があります。',
+            explanation: '真核生物のRNAポリメラーゼは、単独ではプロモーターに結合できません。先に「基本転写因子」がプロモーターに結合して足場を作る必要があります。',
             tip: 'まずは「① 基本転写因子」をONにしてプロモーターに結合させてみよう！',
         };
     }
@@ -105,10 +120,10 @@ export function evaluateTranscription(state                    )                
             polBound: false,
             loopEffective: false,
             statusBadge: '転写量 0%（未開始）',
-            headline: '転写開始複合体がまだ完成していません',
+            headline: '転写開始の準備がまだ整っていません',
             explanation: state.hasGTF
-                ? '基本転写因子がプロモーターに結合し、足場ができました！ここにRNAポリメラーゼがやってくると転写開始複合体ができます。'
-                : 'プロモーター領域が空いています。まずは基本転写因子を結合させ、次にRNAポリメラーゼを呼び込みましょう。',
+                ? '基本転写因子がプロモーターに結合しました！ここにRNAポリメラーゼが結合すると転写開始の足場ができます。'
+                : 'プロモーターが空いています。まずは基本転写因子を結合させ、次にRNAポリメラーゼを結合させましょう。',
             tip: state.hasGTF
                 ? '次に「② RNAポリメラーゼ」をONにして結合させてみよう！'
                 : '「① 基本転写因子」と「② RNAポリメラーゼ」を順にONにしてみよう！',
@@ -121,10 +136,10 @@ export function evaluateTranscription(state                    )                
             ratePercent: 100,
             polBound: true,
             loopEffective: true,
-            statusBadge: '転写量 100%（高発現！）',
-            headline: '転写が大活性化！mRNAが次々と合成される！',
-            explanation: '遠く離れたエンハンサーに結合した「転写調節因子」が、DNAの屈曲（ループ形成）によってプロモーター上の転写開始複合体に接触！RNAポリメラーゼが強く活性化され、盛んに転写が進みます。',
-            tip: '「▶ 転写を再生」でmRNAが伸びる様子を見たり、下の「細胞の種類プリセット」で細胞分化のしくみを比べてみよう！',
+            statusBadge: '転写量 100%（盛んに転写！）',
+            headline: '転写が促進！mRNAが次々と合成される！',
+            explanation: '遠く離れたエンハンサーに結合した「転写調節因子」が、DNAの屈曲によってプロモーター上の基本転写因子・RNAポリメラーゼに近づくことで、転写が強く促進されます。',
+            tip: '下の「🧪 もし基本転写因子だけで100%転写できたら？」も試して、転写調節因子が必要な理由を考えてみよう！',
         };
     }
 
@@ -134,10 +149,10 @@ export function evaluateTranscription(state                    )                
             ratePercent: 15,
             polBound: true,
             loopEffective: false,
-            statusBadge: '転写量 15%（基底レベル）',
+            statusBadge: '転写量 15%（ごく弱い）',
             headline: 'エンハンサーが離れすぎていて、まだ届かない！',
-            explanation: '転写調節因子はエンハンサーに結合しましたが、DNAがまっすぐなままだとプロモーターから遠く離れているため、RNAポリメラーゼを強く活性化できません。',
-            tip: '「④ DNAを屈曲（ループ形成）」をONにして、転写調節因子を複合体に接触させてみよう！',
+            explanation: '転写調節因子はエンハンサーに結合しましたが、DNAがまっすぐなままだとプロモーターから遠く離れているため、転写を十分に促進できません。',
+            tip: '「④ DNAを屈曲させる」をONにして、転写調節因子をプロモーター側へ近づけてみよう！',
         };
     }
 
@@ -146,10 +161,10 @@ export function evaluateTranscription(state                    )                
         ratePercent: 10,
         polBound: true,
         loopEffective: false,
-        statusBadge: '転写量 10%（ごくわずか）',
+        statusBadge: '転写量 10%（ごく弱い）',
         headline: '基本転写因子＋RNAポリメラーゼだけではごく弱い転写',
-        explanation: '転写開始複合体はできましたが、真核生物ではこれだけではごくわずかな（基底レベルの）転写しか起きません。エンハンサーに働く「転写調節因子」の助けが必要です。',
-        tip: '「③ 転写調節因子（エンハンサー）」と「④ DNAを屈曲」をONにすると劇的に変わるよ！',
+        explanation: 'プロモーターに結合はできましたが、真核生物ではこれだけではほとんど転写が進みません。エンハンサーに結合する「転写調節因子」の働きが必要です。',
+        tip: '「③ 転写調節因子」と「④ DNAを屈曲させる」をONにするとどう変わるか試してみよう！',
     };
 }
 
@@ -164,6 +179,7 @@ export function applyCellPreset(state                    , presetId             
         hasPolII: preset.hasPolII,
         hasActivator: preset.hasActivator,
         isDnaLooped: preset.isDnaLooped,
+        whatIfNoRegulator: false,
         cellPreset: preset.id,
         mrnaProgress: 0,
     };

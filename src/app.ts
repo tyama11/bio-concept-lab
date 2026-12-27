@@ -13,6 +13,8 @@ import {
     createInitialGametogenesisState,
     GAMETOGENESIS_STAGES,
     getGametogenesisStage,
+    getGametogenesisWhatIfMessage,
+    type GameteWhatIf,
     type GametogenesisState,
 } from './gametogenesis-model.ts';
 import {
@@ -104,18 +106,21 @@ function renderControlPanel(): void {
           </div>
 
           <div class="panel-section">
-            <div class="section-label">② 細胞分化プリセット（同じDNAで違いを比較！）</div>
+            <div class="section-label">② 細胞分化プリセット＆思考実験</div>
             <div class="preset-list">
               ${CELL_PRESETS.map(
                   (p) => `
-                <button type="button" class="preset-btn ${trState.cellPreset === p.id ? 'active' : ''}" data-action="tr-preset" data-preset="${p.id}">
+                <button type="button" class="preset-btn ${trState.cellPreset === p.id && !trState.whatIfNoRegulator ? 'active' : ''}" data-action="tr-preset" data-preset="${p.id}">
                   ${p.label}
                 </button>`,
               ).join('')}
+              <button type="button" class="whatif-btn ${trState.whatIfNoRegulator ? 'active' : ''}" data-action="tr-whatif">
+                🧪 もし基本転写因子だけで100%転写できたら？
+              </button>
             </div>
           </div>
 
-          <div class="info-card level-${ev.level}">
+          <div class="info-card ${trState.whatIfNoRegulator ? 'level-whatif' : `level-${ev.level}`}">
             <div class="info-title">${ev.headline}</div>
             <p class="info-body">${ev.explanation}</p>
             <div class="info-tip">💡 ${ev.tip}</div>
@@ -126,12 +131,13 @@ function renderControlPanel(): void {
     if (activeLab === 'gametogenesis') {
         const st = getGametogenesisStage(gmState.stageIndex);
         const isSperm = gmState.mode === 'sperm';
+        const whatIfMsg = getGametogenesisWhatIfMessage(gmState.whatIf);
         panel.innerHTML = `
           <div class="panel-section">
             <div class="section-label">① 精子形成と卵形成を切り替え</div>
             <div class="segmented-row">
-              <button type="button" class="seg-btn ${isSperm ? 'active' : ''}" data-action="gm-mode" data-mode="sperm">♂ 精子形成（均等・4個）</button>
-              <button type="button" class="seg-btn ${!isSperm ? 'active' : ''}" data-action="gm-mode" data-mode="egg">♀ 卵形成（不等・1個＋極体）</button>
+              <button type="button" class="seg-btn ${isSperm && gmState.whatIf === 'none' ? 'active' : ''}" data-action="gm-mode" data-mode="sperm">♂ 精子形成（均等・4個）</button>
+              <button type="button" class="seg-btn ${!isSperm && gmState.whatIf === 'none' ? 'active' : ''}" data-action="gm-mode" data-mode="egg">♀ 卵形成（不等・1個＋極体）</button>
             </div>
           </div>
 
@@ -146,11 +152,23 @@ function renderControlPanel(): void {
             <button type="button" class="accent-btn" data-action="gm-shuffle">🎲 相同染色体の並びをシャッフル（独立の法則）</button>
           </div>
 
-          <div class="info-card">
-            <div class="info-meta">${st.divisionType}</div>
-            <div class="info-title">${isSperm ? st.spermName : st.eggName}</div>
-            <p class="info-body">${isSperm ? st.spermSummary : st.eggSummary}</p>
-            <div class="info-tip">💡 ${st.keyPoint}</div>
+          <div class="panel-section">
+            <div class="section-label">③ 思考実験（もし実際と違ったら？）</div>
+            <div class="preset-list">
+              <button type="button" class="whatif-btn ${gmState.whatIf === 'equal-egg' ? 'active' : ''}" data-action="gm-whatif" data-whatif="equal-egg">
+                🧪 もし卵形成も「均等分裂」で4個に分けたら？
+              </button>
+              <button type="button" class="whatif-btn ${gmState.whatIf === 'no-meiosis' ? 'active' : ''}" data-action="gm-whatif" data-whatif="no-meiosis">
+                🧪 もし減数分裂せず「2n」のまま受精したら？
+              </button>
+            </div>
+          </div>
+
+          <div class="info-card ${whatIfMsg ? 'level-whatif' : ''}">
+            ${whatIfMsg ? '' : `<div class="info-meta">${st.divisionType}</div>`}
+            <div class="info-title">${whatIfMsg ? whatIfMsg.title : isSperm ? st.spermName : st.eggName}</div>
+            <p class="info-body">${whatIfMsg ? whatIfMsg.body : isSperm ? st.spermSummary : st.eggSummary}</p>
+            <div class="info-tip">💡 ${whatIfMsg ? whatIfMsg.tip : st.keyPoint}</div>
           </div>`;
         return;
     }
@@ -160,7 +178,7 @@ function renderControlPanel(): void {
         const enzymes: readonly { id: EnzymeHighlight; label: string }[] = [
             { id: 'all', label: 'すべて' },
             { id: 'helicase', label: 'ヘリカーゼ' },
-            { id: 'primase', label: 'プライマーゼ' },
+            { id: 'primase', label: 'RNAプライマー' },
             { id: 'polymerase', label: 'DNAポリメラーゼ' },
             { id: 'ligase', label: 'DNAリガーゼ' },
         ];
@@ -175,7 +193,7 @@ function renderControlPanel(): void {
           </div>
 
           <div class="panel-section">
-            <div class="section-label">② 注目する酵素をハイライト</div>
+            <div class="section-label">② 注目する働きをハイライト＆思考実験</div>
             <div class="chip-grid">
               ${enzymes
                   .map(
@@ -184,12 +202,15 @@ function renderControlPanel(): void {
                   )
                   .join('')}
             </div>
+            <button type="button" class="whatif-btn ${repState.whatIfBidirectional ? 'active' : ''}" data-action="rep-whatif">
+              🧪 もし 3'→5' 方向にも伸ばせたら？（なぜ岡崎フラグメントが必要？）
+            </button>
           </div>
 
-          <div class="info-card">
+          <div class="info-card ${repState.whatIfBidirectional ? 'level-whatif' : ''}">
             <div class="info-title">${snap.phaseTitle}</div>
             <p class="info-body">${snap.explanation}</p>
-            <div class="info-tip">🔬 ${snap.enzymeDescription}</div>
+            <div class="info-tip">💡 ${snap.enzymeDescription}</div>
           </div>`;
         return;
     }
@@ -211,18 +232,21 @@ function renderControlPanel(): void {
       </div>
 
       <div class="panel-section">
-        <div class="section-label">② 時間スライダー（${apState.timeMs.toFixed(1)} ms）＆神経タイプ</div>
+        <div class="section-label">② 時間（${apState.timeMs.toFixed(1)} ms）・神経タイプ・思考実験</div>
         <input type="range" id="ap-time-slider" class="range-input" min="0" max="${MAX_TIME_MS}" step="0.1" value="${apState.timeMs.toFixed(1)}" aria-label="経過時間"/>
         <div class="segmented-row">
           <button type="button" class="seg-btn ${apState.nerveType === 'unmyelinated' ? 'active' : ''}" data-action="ap-nerve" data-nerve="unmyelinated">無髄神経（通常）</button>
           <button type="button" class="seg-btn ${apState.nerveType === 'myelinated' ? 'active' : ''}" data-action="ap-nerve" data-nerve="myelinated">有髄神経（跳躍伝導）</button>
         </div>
+        <button type="button" class="whatif-btn ${apState.whatIfNoRefractory ? 'active' : ''}" data-action="ap-whatif">
+          🧪 もし「不応期」がなかったら？（逆流を体験！）
+        </button>
       </div>
 
-      <div class="info-card">
+      <div class="info-card ${apState.whatIfNoRefractory ? 'level-whatif' : ''}">
         <div class="info-title">${snap.phaseLabel}</div>
         <p class="info-body">${snap.explanation}</p>
-        <div class="info-tip">💡 刺激を「35（閾値未満）」と「40 / 100（閾値以上）」で比べると「全か無かの法則」が体感できるよ！</div>
+        <div class="info-tip">💡 刺激を「35（閾値未満）」と「40 / 100（閾値以上）」で比べると「全か無かの法則」も体感できるよ！</div>
       </div>`;
 }
 
@@ -258,6 +282,17 @@ function handlePanelClick(event: MouseEvent): void {
         const ev = evaluateTranscription(trState);
         if (ev.loopEffective) SOUND.playSpark();
         else SOUND.playClick();
+    } else if (action === 'tr-whatif') {
+        trState.whatIfNoRegulator = !trState.whatIfNoRegulator;
+        if (trState.whatIfNoRegulator) {
+            trState.hasGTF = true;
+            trState.hasPolII = true;
+            trState.hasActivator = false;
+            trState.isDnaLooped = false;
+            SOUND.playBlocked();
+        } else {
+            SOUND.playClick();
+        }
     } else if (action === 'tr-play') {
         const ev = evaluateTranscription(trState);
         if (ev.level === 'none') {
@@ -279,24 +314,34 @@ function handlePanelClick(event: MouseEvent): void {
         else SOUND.playClick();
     } else if (action === 'gm-mode') {
         gmState.mode = target.dataset.mode === 'egg' ? 'egg' : 'sperm';
+        gmState.whatIf = 'none';
         SOUND.playClick();
     } else if (action === 'gm-prev') {
         gmState.isPlaying = false;
+        gmState.whatIf = 'none';
         gmState.stageIndex = Math.max(0, gmState.stageIndex - 1);
         SOUND.playStep();
     } else if (action === 'gm-next') {
         gmState.isPlaying = false;
+        gmState.whatIf = 'none';
         gmState.stageIndex = Math.min(GAMETOGENESIS_STAGES.length - 1, gmState.stageIndex + 1);
         SOUND.playStep();
     } else if (action === 'gm-play') {
+        gmState.whatIf = 'none';
         gmState.isPlaying = !gmState.isPlaying;
         if (gmState.isPlaying && gmState.stageIndex >= GAMETOGENESIS_STAGES.length - 1) {
             gmState.stageIndex = 0;
         }
         SOUND.playClick();
     } else if (action === 'gm-shuffle') {
+        gmState.whatIf = 'none';
         gmState.assortmentPattern = gmState.assortmentPattern === 0 ? 1 : 0;
         SOUND.playBind();
+    } else if (action === 'gm-whatif') {
+        const next = (target.dataset.whatif ?? 'none') as GameteWhatIf;
+        gmState.isPlaying = false;
+        gmState.whatIf = gmState.whatIf === next ? 'none' : next;
+        SOUND.playBlocked();
     } else if (action === 'rep-play') {
         repState.isPlaying = !repState.isPlaying;
         if (repState.isPlaying && repState.progress >= 100) repState.progress = 0;
@@ -304,10 +349,15 @@ function handlePanelClick(event: MouseEvent): void {
     } else if (action === 'rep-reset') {
         repState.isPlaying = false;
         repState.progress = 0;
+        repState.whatIfBidirectional = false;
         SOUND.playClick();
     } else if (action === 'rep-hl') {
         repState.highlight = (target.dataset.hl ?? 'all') as EnzymeHighlight;
         SOUND.playClick();
+    } else if (action === 'rep-whatif') {
+        repState.whatIfBidirectional = !repState.whatIfBidirectional;
+        if (repState.whatIfBidirectional && repState.progress < 35) repState.progress = 55;
+        SOUND.playBlocked();
     } else if (action === 'ap-trigger') {
         apState.timeMs = 0.2;
         apState.isPlaying = true;
@@ -321,6 +371,16 @@ function handlePanelClick(event: MouseEvent): void {
     } else if (action === 'ap-nerve') {
         apState.nerveType = target.dataset.nerve === 'myelinated' ? 'myelinated' : 'unmyelinated';
         SOUND.playClick();
+    } else if (action === 'ap-whatif') {
+        apState.whatIfNoRefractory = !apState.whatIfNoRefractory;
+        if (apState.whatIfNoRefractory) {
+            apState.stimulusStrength = Math.max(apState.stimulusStrength, 65);
+            apState.timeMs = 0.2;
+            apState.isPlaying = true;
+            SOUND.playBlocked();
+        } else {
+            SOUND.playClick();
+        }
     }
 
     renderAll();
@@ -332,6 +392,7 @@ function handlePanelInput(event: Event): void {
 
     if (input.id === 'gm-slider') {
         gmState.isPlaying = false;
+        gmState.whatIf = 'none';
         gmState.stageIndex = Number(input.value);
         renderAll();
     } else if (input.id === 'rep-slider') {
@@ -366,10 +427,10 @@ function tick(nowMs: number): void {
         if (ev.level === 'none') {
             trState.isPlaying = false;
         } else {
-            const speed = ev.level === 'high' ? 42 : 11; // 高発現は圧倒的に速い！
+            const speed = ev.level === 'high' ? 42 : 11;
             trState.mrnaProgress += speed * dt;
             if (trState.mrnaProgress >= 100) {
-                trState.mrnaProgress = 0; // ループ再生して次々とmRNA合成
+                trState.mrnaProgress = 0;
             }
             renderStage();
         }
