@@ -5,6 +5,7 @@
                                             
                                                     
                                                 
+                                                                
                                                               
                                
                        
@@ -74,6 +75,7 @@ export function createInitialTranscriptionState()                     {
         hasPolII: false,
         hasActivator: false,
         isDnaLooped: false,
+        loopProgress: 0,
         whatIfNoRegulator: false,
         cellPreset: 'custom',
         isPlaying: false,
@@ -179,6 +181,7 @@ export function applyCellPreset(state                    , presetId             
         hasPolII: preset.hasPolII,
         hasActivator: preset.hasActivator,
         isDnaLooped: preset.isDnaLooped,
+        loopProgress: state.loopProgress,
         whatIfNoRegulator: false,
         cellPreset: preset.id,
         mrnaProgress: 0,

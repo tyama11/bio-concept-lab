@@ -5,6 +5,7 @@ export interface TranscriptionState {
     hasPolII: boolean;          // RNAポリメラーゼ
     hasActivator: boolean;      // 転写調節因子（エンハンサーに結合）
     isDnaLooped: boolean;       // DNAの屈曲（ループ形成）
+    loopProgress: number;       // 0.0（直線）〜 1.0（完全に屈曲して接触）の連続補間値
     whatIfNoRegulator: boolean; // 思考実験：もし基本転写因子だけで100%転写できたら？
     cellPreset: CellTypePreset;
     isPlaying: boolean;
@@ -74,6 +75,7 @@ export function createInitialTranscriptionState(): TranscriptionState {
         hasPolII: false,
         hasActivator: false,
         isDnaLooped: false,
+        loopProgress: 0,
         whatIfNoRegulator: false,
         cellPreset: 'custom',
         isPlaying: false,
@@ -179,6 +181,7 @@ export function applyCellPreset(state: TranscriptionState, presetId: CellTypePre
         hasPolII: preset.hasPolII,
         hasActivator: preset.hasActivator,
         isDnaLooped: preset.isDnaLooped,
+        loopProgress: state.loopProgress,
         whatIfNoRegulator: false,
         cellPreset: preset.id,
         mrnaProgress: 0,

@@ -17,7 +17,9 @@ export interface GametogenesisStage {
 
 export interface GametogenesisState {
     mode: GameteMode;
-    stageIndex: number;       // 0〜6
+    stageIndex: number;       // 0〜6（目標・現在ステージ）
+    progress: number;         // 0.0〜6.0 の連続アニメーション進行度
+    targetProgress: number | null; // ステップ移動時の目標値
     assortmentPattern: 0 | 1; // 減数第一分裂の相同染色体配置パターン（独立の法則）
     whatIf: GameteWhatIf;     // 思考実験モード
     isPlaying: boolean;
@@ -121,6 +123,8 @@ export function createInitialGametogenesisState(): GametogenesisState {
     return {
         mode: 'sperm',
         stageIndex: 0,
+        progress: 0,
+        targetProgress: null,
         assortmentPattern: 0,
         whatIf: 'none',
         isPlaying: false,

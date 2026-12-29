@@ -17,7 +17,9 @@
 
                                      
                      
-                                    
+                                               
+                                                      
+                                                 
                                                           
                                         
                        
@@ -121,6 +123,8 @@ export function createInitialGametogenesisState()                     {
     return {
         mode: 'sperm',
         stageIndex: 0,
+        progress: 0,
+        targetProgress: null,
         assortmentPattern: 0,
         whatIf: 'none',
         isPlaying: false,

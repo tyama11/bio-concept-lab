@@ -140,6 +140,8 @@ test('SVGレンダラー：4つのラボすべてと各思考実験モードが�
         renderGametogenesisSvg({
             mode: 'egg',
             stageIndex: 4,
+            progress: 3.5,
+            targetProgress: null,
             assortmentPattern: 1,
             whatIf: 'equal-egg',
             isPlaying: false,
@@ -149,6 +151,8 @@ test('SVGレンダラー：4つのラボすべてと各思考実験モードが�
         renderGametogenesisSvg({
             mode: 'sperm',
             stageIndex: 4,
+            progress: 4.5,
+            targetProgress: null,
             assortmentPattern: 0,
             whatIf: 'no-meiosis',
             isPlaying: false,

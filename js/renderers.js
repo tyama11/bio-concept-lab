@@ -30,26 +30,52 @@ function escapeXml(text        )         {
         .replaceAll('"', '&quot;');
 }
 
-/** 1. 真核生物の転写調節ラボ SVG */
+function lerp(a        , b        , t        )         {
+    return a + (b - a) * t;
+}
+
+function easeInOut(t        )         {
+    const c = Math.max(0, Math.min(1, t));
+    return c < 0.5 ? 2 * c * c : 1 - Math.pow(-2 * c + 2, 2) / 2;
+}
+
+/** 1. 真核生物の転写調節ラボ SVG（DNA屈曲・転写調節因子の接近接触アニメーション対応） */
 export function renderTranscriptionSvg(state                    )         {
     const evalResult = evaluateTranscription(state);
-    const looped = state.isDnaLooped;
+    const lp = easeInOut(state.loopProgress);
     const prog = evalResult.level === 'none' ? 0 : state.mrnaProgress;
     const isWhatIf = state.whatIfNoRegulator && evalResult.polBound;
 
-    const dnaPath = looped
-        ? 'M 46,355 L 140,355 C 195,355 150,155 245,155 C 335,155 345,275 370,355 L 718,355'
-        : 'M 46,355 L 718,355';
+    // DNA鎖の制御点を lp (0=直線 〜 1=大きくループ屈曲してプロモーター直上へ接近) で滑らかに補間
+    const enhX = lerp(136, 314, lp);
+    const enhY = lerp(361, 224, lp);
+    // 左端からエンハンサーへ向かう曲線 → エンハンサーから大きく左上に膨らんでプロモーター(392,361)へ戻るDNAループ
+    const c1x = lerp(80, 96, lp);
+    const c1y = lerp(355, 224, lp);
+    const c2x = lerp(110, 210, lp);
+    const c2y = lerp(355, 130, lp);
+    const c3x = lerp(240, 354, lp);
+    const c3y = lerp(355, 160, lp);
+    const c4x = lerp(320, 244, lp);
+    const c4y = lerp(355, 355, lp);
 
-    const dnaPath2 = looped
-        ? 'M 46,367 L 140,367 C 207,367 162,167 245,167 C 323,167 333,287 370,367 L 718,367'
-        : 'M 46,367 L 718,367';
+    const dnaPath =
+        lp < 0.01
+            ? 'M 46,355 L 718,355'
+            : `M 46,355 C ${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${enhX.toFixed(1)},${(enhY - 6).toFixed(1)} C ${c3x.toFixed(1)},${c3y.toFixed(1)} ${c4x.toFixed(1)},${c4y.toFixed(1)} 360,355 L 718,355`;
 
-    const enhX = looped ? 245 : 138;
-    const enhY = looped ? 161 : 361;
+    const dnaPath2 =
+        lp < 0.01
+            ? 'M 46,367 L 718,367'
+            : `M 46,367 C ${(c1x + 10).toFixed(1)},${(c1y + 12).toFixed(1)} ${(c2x + 8).toFixed(1)},${(c2y + 12).toFixed(1)} ${enhX.toFixed(1)},${(enhY + 6).toFixed(1)} C ${(c3x - 8).toFixed(1)},${(c3y + 12).toFixed(1)} ${(c4x + 10).toFixed(1)},${(c4y + 12).toFixed(1)} 360,367 L 718,367`;
 
-    const polX = evalResult.polBound ? 432 + (prog / 100) * 198 : 432;
-    const polY = evalResult.polBound ? 298 : 220;
+    // 転写調節因子は屈曲するとエンハンサーの内側（プロモーター・RNAポリメラーゼ側）へ向きを変えてピタッと接触！
+    const actX = lerp(enhX, 360, lp);
+    const actY = lerp(enhY - 30, 266, lp);
+
+    const polX = evalResult.polBound ? 434 + (prog / 100) * 196 : 434;
+    const polY = evalResult.polBound ? 302 : 216;
+    const isContacted = evalResult.loopEffective && lp > 0.85;
 
     const mrnaLen = evalResult.polBound ? (prog / 100) * 195 : 0;
     const meterColor = isWhatIf
@@ -98,10 +124,17 @@ export function renderTranscriptionSvg(state                    )         {
   <path d="${dnaPath}" fill="none" stroke="#334155" stroke-width="6" stroke-linecap="round"/>
   <path d="${dnaPath2}" fill="none" stroke="#64748B" stroke-width="6" stroke-linecap="round"/>
 
+  <!-- ループ屈曲の方向ガイド -->
+  ${
+      lp > 0.2 && !isWhatIf
+          ? `<text x="155" y="168" text-anchor="middle" font-size="11.5" font-weight="800" fill="#6D28D9">DNAが大きく屈曲！</text>`
+          : ''
+  }
+
   <!-- エンハンサー領域（紫） -->
-  <g transform="translate(${enhX}, ${enhY})">
-    <rect x="-56" y="-12" width="112" height="24" rx="8" fill="#7C3AED" filter="url(#soft-shadow)"/>
-    <text x="0" y="4" text-anchor="middle" font-size="12" font-weight="800" fill="#FFFFFF">エンハンサー</text>
+  <g transform="translate(${enhX.toFixed(1)}, ${enhY.toFixed(1)}) rotate(${(lp * 28).toFixed(1)})">
+    <rect x="-52" y="-11" width="104" height="22" rx="8" fill="#7C3AED" filter="url(#soft-shadow)"/>
+    <text x="0" y="4" text-anchor="middle" font-size="11.5" font-weight="800" fill="#FFFFFF">エンハンサー</text>
   </g>
 
   <!-- プロモーター領域（青） -->
@@ -137,38 +170,39 @@ export function renderTranscriptionSvg(state                    )         {
   </g>`
   }
 
-  <!-- ③ 転写調節因子 -->
+  <!-- 直接接触グロー（転写調節因子がプロモーター上の複合体にピタッと接触した瞬間！） -->
+  ${
+      isContacted
+          ? `
+  <g>
+    <circle cx="388" cy="296" r="34" fill="#FDE047" opacity="0.48"/>
+    <rect x="466" y="162" width="166" height="30" rx="15" fill="#EC4899" filter="url(#soft-shadow)"/>
+    <text x="549" y="181" text-anchor="middle" font-size="11.5" font-weight="800" fill="#FFFFFF">✨ 近づいて直接接触！</text>
+    <line x1="466" y1="184" x2="404" y2="262" stroke="#EC4899" stroke-width="2" stroke-dasharray="4 3"/>
+  </g>`
+          : ''
+  }
+
+  <!-- ③ 転写調節因子（DNAの屈曲とともにプロモーター上へグーッと接近して接触！） -->
   ${
       state.hasActivator
           ? `
-  <g transform="translate(${enhX}, ${enhY - 30})" filter="url(#soft-shadow)">
-    <rect x="-54" y="-18" width="108" height="32" rx="14" fill="#9333EA" stroke="#581C87" stroke-width="2"/>
-    <text x="0" y="2" text-anchor="middle" font-size="11.5" font-weight="800" fill="#FFFFFF">転写調節因子</text>
+  <g transform="translate(${actX.toFixed(1)}, ${actY.toFixed(1)})" filter="url(#soft-shadow)">
+    <rect x="-52" y="-17" width="104" height="32" rx="14" fill="#9333EA" stroke="${isContacted ? '#FACC15' : '#581C87'}" stroke-width="${isContacted ? 3 : 2}"/>
+    <text x="0" y="3" text-anchor="middle" font-size="11.5" font-weight="800" fill="#FFFFFF">転写調節因子</text>
   </g>`
           : `
-  <g transform="translate(${enhX}, ${enhY - 30})" opacity="0.4">
+  <g transform="translate(${actX.toFixed(1)}, ${actY.toFixed(1)})" opacity="0.4">
     <rect x="-52" y="-16" width="104" height="28" rx="12" fill="none" stroke="#7C3AED" stroke-width="2" stroke-dasharray="5 4"/>
     <text x="0" y="2" text-anchor="middle" font-size="10.5" font-weight="700" fill="#6D28D9">転写調節因子</text>
   </g>`
-  }
-
-  <!-- ④ ループ時の促進シグナル -->
-  ${
-      evalResult.loopEffective
-          ? `
-  <g filter="url(#soft-shadow)">
-    <path d="M 295,148 C 348,165 370,220 398,274" fill="none" stroke="#EC4899" stroke-width="9" stroke-linecap="round" opacity="0.85"/>
-    <rect x="292" y="202" width="108" height="28" rx="12" fill="#EC4899"/>
-    <text x="346" y="220" text-anchor="middle" font-size="11" font-weight="800" fill="#FFFFFF">転写を促進！</text>
-  </g>`
-          : ''
   }
 
   <!-- ② RNAポリメラーゼ -->
   ${
       state.hasPolII
           ? `
-  <g transform="translate(${polX}, ${polY})" filter="url(#soft-shadow)">
+  <g transform="translate(${polX.toFixed(1)}, ${polY.toFixed(1)})" filter="url(#soft-shadow)">
     <ellipse cx="0" cy="0" rx="58" ry="26" fill="${evalResult.polBound ? (isWhatIf ? '#EF4444' : '#10B981') : '#EF4444'}" stroke="${evalResult.polBound ? (isWhatIf ? '#991B1B' : '#047857') : '#B91C1C'}" stroke-width="2.5"/>
     <text x="0" y="-2" text-anchor="middle" font-size="11.5" font-weight="800" fill="#FFFFFF">RNAポリメラーゼ</text>
     <text x="0" y="13" text-anchor="middle" font-size="10" font-weight="700" fill="#ECFDF5">${
@@ -189,7 +223,7 @@ export function renderTranscriptionSvg(state                    )         {
       !state.hasGTF && state.hasPolII
           ? `
   <g>
-    <line x1="432" y1="252" x2="432" y2="310" stroke="#DC2626" stroke-width="3" stroke-dasharray="5 4"/>
+    <line x1="434" y1="248" x2="434" y2="310" stroke="#DC2626" stroke-width="3" stroke-dasharray="5 4"/>
     <rect x="498" y="198" width="222" height="44" rx="12" fill="#FEE2E2" stroke="#EF4444" stroke-width="1.5"/>
     <text x="609" y="217" text-anchor="middle" font-size="12" font-weight="800" fill="#991B1B">❌ 基本転写因子がないと</text>
     <text x="609" y="233" text-anchor="middle" font-size="11.5" font-weight="700" fill="#B91C1C">プロモーターに結合できない！</text>
@@ -202,9 +236,9 @@ export function renderTranscriptionSvg(state                    )         {
       mrnaLen > 4
           ? `
   <g>
-    <path d="M ${polX - 18},${polY - 20} Q ${polX - 38},${polY - 58} ${Math.max(390, polX - mrnaLen)},${polY - 70}" fill="none" stroke="#E11D48" stroke-width="6" stroke-linecap="round"/>
-    <circle cx="${Math.max(390, polX - mrnaLen)}" cy="${polY - 70}" r="6" fill="#E11D48"/>
-    <text x="${Math.max(390, polX - mrnaLen) - 8}" y="${polY - 82}" text-anchor="middle" font-size="12" font-weight="800" fill="#BE123C">5' mRNA</text>
+    <path d="M ${(polX - 18).toFixed(1)},${(polY - 20).toFixed(1)} Q ${(polX - 38).toFixed(1)},${(polY - 58).toFixed(1)} ${Math.max(390, polX - mrnaLen).toFixed(1)},${(polY - 70).toFixed(1)}" fill="none" stroke="#E11D48" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="${Math.max(390, polX - mrnaLen).toFixed(1)}" cy="${(polY - 70).toFixed(1)}" r="6" fill="#E11D48"/>
+    <text x="${(Math.max(390, polX - mrnaLen) - 8).toFixed(1)}" y="${(polY - 82).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="800" fill="#BE123C">5' mRNA</text>
   </g>`
           : ''
   }
@@ -216,31 +250,34 @@ export function renderTranscriptionSvg(state                    )         {
 </svg>`;
 }
 
-/** 染色体のミニ描画ヘルパー */
-function renderChromosome(
+/** 染色体の連続モーフィング描画ヘルパー（spread: 0=単体 〜 1=X字型に複製済み） */
+function renderMorphChromosome(
     cx        ,
     cy        ,
     length        ,
     color        ,
-    replicated         ,
+    spread        ,
     angleDeg = 0,
 )         {
-    if (!replicated) {
-        return `<g transform="translate(${cx},${cy}) rotate(${angleDeg})">
-          <rect x="-3.5" y="${-length / 2}" width="7" height="${length}" rx="3.5" fill="${color}"/>
+    const s = Math.max(0, Math.min(1, spread));
+    const halfAngle = s * 15;
+    if (s < 0.05) {
+        return `<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)}) rotate(${angleDeg.toFixed(1)})">
+          <rect x="-3.5" y="${(-length / 2).toFixed(1)}" width="7" height="${length.toFixed(1)}" rx="3.5" fill="${color}"/>
           <circle cx="0" cy="0" r="3" fill="#FFFFFF" stroke="${color}" stroke-width="1.5"/>
         </g>`;
     }
-    return `<g transform="translate(${cx},${cy}) rotate(${angleDeg})">
-      <rect x="-3.5" y="${-length / 2}" width="7" height="${length}" rx="3.5" fill="${color}" transform="rotate(-14)"/>
-      <rect x="-3.5" y="${-length / 2}" width="7" height="${length}" rx="3.5" fill="${color}" transform="rotate(14)"/>
+    return `<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)}) rotate(${angleDeg.toFixed(1)})">
+      <rect x="-3.5" y="${(-length / 2).toFixed(1)}" width="7" height="${length.toFixed(1)}" rx="3.5" fill="${color}" transform="rotate(${(-halfAngle).toFixed(1)})"/>
+      <rect x="-3.5" y="${(-length / 2).toFixed(1)}" width="7" height="${length.toFixed(1)}" rx="3.5" fill="${color}" transform="rotate(${halfAngle.toFixed(1)})"/>
       <circle cx="0" cy="0" r="3.5" fill="#FFFFFF" stroke="${color}" stroke-width="1.5"/>
     </g>`;
 }
 
-/** 2. 生殖細胞形成ラボ SVG */
+/** 2. 生殖細胞形成ラボ SVG（progress 0.0〜6.0 の滑らかな連続アニメーション） */
 export function renderGametogenesisSvg(state                    )         {
-    const stage = getGametogenesisStage(state.stageIndex);
+    const p = Math.max(0, Math.min(6, state.progress));
+    const stage = getGametogenesisStage(Math.round(p));
     const isSperm = state.mode === 'sperm';
     const alleles = getAssortmentAlleles(state.assortmentPattern);
     const BLUE = '#2563EB';
@@ -249,7 +286,6 @@ export function renderGametogenesisSvg(state                    )         {
 
     let cellsMarkup = '';
 
-    // 思考実験1：もし減数分裂せず 2n のまま配偶子ができたら？
     if (state.whatIf === 'no-meiosis') {
         cellsMarkup = `
           <rect x="36" y="100" width="688" height="226" rx="16" fill="#FEF2F2" stroke="#EF4444" stroke-width="2"/>
@@ -277,7 +313,6 @@ export function renderGametogenesisSvg(state                    )         {
           </g>
           <text x="380" y="302" text-anchor="middle" font-size="12.5" font-weight="800" fill="#991B1B">世代ごとに染色体が倍増し続けてしまう！ → だから減数分裂で「2n → n」に半減させる必要がある！</text>`;
     } else if (state.whatIf === 'equal-egg') {
-        // 思考実験2：もし卵形成も均等分裂だったら？
         const xs = [155, 305, 455, 605];
         cellsMarkup = `
           <rect x="36" y="100" width="688" height="226" rx="16" fill="#FFFBEB" stroke="#F59E0B" stroke-width="2"/>
@@ -287,204 +322,253 @@ export function renderGametogenesisSvg(state                    )         {
                   (x, idx) => `
             <g transform="translate(${x}, 208)">
               <circle cx="0" cy="0" r="42" fill="#FEF3C7" stroke="#D97706" stroke-width="2.5" stroke-dasharray="5 3"/>
-              ${renderChromosome(-8, -6, 26, BLUE, false, -6)}
-              ${renderChromosome(10, 8, 18, RED, false, 8)}
+              ${renderMorphChromosome(-8, -6, 26, BLUE, 0, -6)}
+              ${renderMorphChromosome(10, 8, 18, RED, 0, 8)}
               <text x="0" y="62" text-anchor="middle" font-size="11.5" font-weight="800" fill="#B45309">小さな卵 ${idx + 1}</text>
               <text x="0" y="77" text-anchor="middle" font-size="10.5" font-weight="800" fill="#DC2626">栄養 1/4（不足！）</text>
             </g>`,
               )
               .join('')}
           <text x="380" y="310" text-anchor="middle" font-size="12" font-weight="800" fill="#92400E">受精後の発生に必要な栄養（卵黄）が足りない！ → だから「不等分裂」で1個に栄養を集中させる！</text>`;
-    } else if (stage.index === 0) {
-        cellsMarkup = `
-          <g transform="translate(380, 200)">
-            <circle cx="0" cy="0" r="76" fill="#E0F2FE" stroke="#0284C7" stroke-width="3.5"/>
-            <circle cx="0" cy="0" r="54" fill="#FFFFFF" stroke="#7DD3FC" stroke-width="2" stroke-dasharray="5 3"/>
-            ${renderChromosome(-24, -8, 42, BLUE, false, -10)}
-            ${renderChromosome(24, -8, 42, RED, false, 10)}
-            ${renderChromosome(-12, 22, 26, BLUE, false, 15)}
-            ${renderChromosome(14, 22, 26, RED, false, -15)}
-            <text x="0" y="102" text-anchor="middle" font-size="14" font-weight="800" fill="#0F172A">始原生殖細胞 (2n=4, 2C)</text>
-          </g>`;
-    } else if (stage.index === 1) {
+    } else if (p < 1) {
+        // 0 → 1：始原生殖細胞が横に伸びて2個の精原/卵原細胞へ体細胞分裂
+        const t = easeInOut(p);
+        const sep = lerp(0, 118, t);
+        const r = lerp(74, 62, t);
         const label = isSperm ? '精原細胞' : '卵原細胞';
         cellsMarkup = `
-          <g transform="translate(260, 200)">
-            <circle cx="0" cy="0" r="64" fill="#DCFCE7" stroke="#16A34A" stroke-width="3"/>
-            <circle cx="0" cy="0" r="46" fill="#FFFFFF" stroke="#86EFAC" stroke-width="2"/>
-            ${renderChromosome(-18, -6, 36, BLUE, false, -8)}
-            ${renderChromosome(18, -6, 36, RED, false, 8)}
-            ${renderChromosome(-10, 18, 22, BLUE, false, 12)}
-            ${renderChromosome(12, 18, 22, RED, false, -12)}
-            <text x="0" y="88" text-anchor="middle" font-size="13" font-weight="800" fill="#166534">${label} (2n, 2C)</text>
+          <g transform="translate(${(380 - sep).toFixed(1)}, 200)">
+            <circle cx="0" cy="0" r="${r.toFixed(1)}" fill="${t > 0.5 ? '#DCFCE7' : '#E0F2FE'}" stroke="${t > 0.5 ? '#16A34A' : '#0284C7'}" stroke-width="3"/>
+            ${renderMorphChromosome(-18, -6, 36, BLUE, 0, -8)}
+            ${renderMorphChromosome(18, -6, 36, RED, 0, 8)}
+            ${renderMorphChromosome(-10, 18, 22, BLUE, 0, 12)}
+            ${renderMorphChromosome(12, 18, 22, RED, 0, -12)}
           </g>
-          <text x="380" y="192" text-anchor="middle" font-size="22" font-weight="800" fill="#16A34A">⇄</text>
-          <text x="380" y="216" text-anchor="middle" font-size="11.5" font-weight="800" fill="#15803D">体細胞分裂で増殖</text>
-          <g transform="translate(500, 200)">
-            <circle cx="0" cy="0" r="64" fill="#DCFCE7" stroke="#16A34A" stroke-width="3"/>
-            <circle cx="0" cy="0" r="46" fill="#FFFFFF" stroke="#86EFAC" stroke-width="2"/>
-            ${renderChromosome(-18, -6, 36, BLUE, false, -8)}
-            ${renderChromosome(18, -6, 36, RED, false, 8)}
-            ${renderChromosome(-10, 18, 22, BLUE, false, 12)}
-            ${renderChromosome(12, 18, 22, RED, false, -12)}
-            <text x="0" y="88" text-anchor="middle" font-size="13" font-weight="800" fill="#166534">${label} (2n, 2C)</text>
-          </g>`;
-    } else if (stage.index === 2) {
-        const r = isSperm ? 84 : 104;
+          ${
+              t > 0.08
+                  ? `<g transform="translate(${(380 + sep).toFixed(1)}, 200)" opacity="${Math.min(1, t * 1.4).toFixed(2)}">
+                       <circle cx="0" cy="0" r="${r.toFixed(1)}" fill="#DCFCE7" stroke="#16A34A" stroke-width="3"/>
+                       ${renderMorphChromosome(-18, -6, 36, BLUE, 0, -8)}
+                       ${renderMorphChromosome(18, -6, 36, RED, 0, 8)}
+                       ${renderMorphChromosome(-10, 18, 22, BLUE, 0, 12)}
+                       ${renderMorphChromosome(12, 18, 22, RED, 0, -12)}
+                     </g>`
+                  : ''
+          }
+          <text x="380" y="302" text-anchor="middle" font-size="13.5" font-weight="800" fill="#0F172A">${
+              t < 0.2 ? '始原生殖細胞 (2n=4, 2C)' : `体細胞分裂で増殖 → ${label} (2n=4, 2C)`
+          }</text>`;
+    } else if (p < 2) {
+        // 1 → 2：原細胞の1つが大きく成長し、S期でDNA複製（染色体が1本→X字型へ開く！）
+        const t = easeInOut(p - 1);
+        const r = lerp(64, isSperm ? 84 : 102, t);
         const fill = isSperm ? '#E0E7FF' : '#FEF3C7';
         const stroke = isSperm ? '#4F46E5' : '#D97706';
-        const label = isSperm ? '一次精母細胞 (2n=4, 4C)' : '一次卵母細胞（栄養たっぷり！ 2n=4, 4C）';
+        const ghostOp = Math.max(0, 1 - t * 2);
         cellsMarkup = `
-          <g transform="translate(380, 198)">
-            <circle cx="0" cy="0" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="3.5"/>
-            <circle cx="0" cy="0" r="56" fill="#FFFFFF" stroke="${stroke}" stroke-width="1.5" stroke-dasharray="5 3"/>
-            ${renderChromosome(-26, -12, 42, BLUE, true, -5)}
-            ${renderChromosome(26, -12, 42, RED, true, 5)}
-            ${renderChromosome(-16, 24, 26, BLUE, true, 8)}
-            ${renderChromosome(18, 24, 26, RED, true, -8)}
-            <text x="0" y="${r + 22}" text-anchor="middle" font-size="13.5" font-weight="800" fill="#0F172A">${label}</text>
-          </g>`;
-    } else if (stage.index === 3) {
-        const cx = isSperm ? 380 : 418;
-        const cellR = isSperm ? 92 : 104;
+          ${
+              ghostOp > 0.02
+                  ? `<g transform="translate(${(262 - t * 40).toFixed(1)}, 200)" opacity="${ghostOp.toFixed(2)}">
+                       <circle cx="0" cy="0" r="62" fill="#DCFCE7" stroke="#16A34A" stroke-width="3"/>
+                     </g>`
+                  : ''
+          }
+          <g transform="translate(${lerp(498, 380, t).toFixed(1)}, 198)">
+            <circle cx="0" cy="0" r="${r.toFixed(1)}" fill="${t > 0.35 ? fill : '#DCFCE7'}" stroke="${t > 0.35 ? stroke : '#16A34A'}" stroke-width="3.5"/>
+            <circle cx="0" cy="0" r="${lerp(44, 56, t).toFixed(1)}" fill="#FFFFFF" stroke="${stroke}" stroke-width="1.5" stroke-dasharray="5 3" opacity="${t.toFixed(2)}"/>
+            ${renderMorphChromosome(-24, -10, 40, BLUE, t, lerp(-8, -4, t))}
+            ${renderMorphChromosome(24, -10, 40, RED, t, lerp(8, 4, t))}
+            ${renderMorphChromosome(-14, 22, 24, BLUE, t, lerp(12, 6, t))}
+            ${renderMorphChromosome(16, 22, 24, RED, t, lerp(-12, -6, t))}
+          </g>
+          <text x="380" y="324" text-anchor="middle" font-size="13.5" font-weight="800" fill="#0F172A">${
+              isSperm ? '成長＋S期DNA複製 → 一次精母細胞 (2n, 4C)' : '卵黄を蓄えて大きく成長＋DNA複製 → 一次卵母細胞 (2n, 4C)'
+          }</text>`;
+    } else if (p < 3) {
+        // 2 → 3：一次母細胞の相同染色体が赤道面へ移動して対合（二価染色体）＋紡錘糸出現
+        const t = easeInOut(p - 2);
+        const cellR = isSperm ? lerp(84, 92, t) : 102;
         const fill = isSperm ? '#E0E7FF' : '#FEF3C7';
         const stroke = isSperm ? '#4F46E5' : '#D97706';
+        const spindleCx = isSperm ? 380 : lerp(380, 418, t);
+        const lLx = lerp(356, spindleCx - 15, t);
+        const rLx = lerp(404, spindleCx + 15, t);
+        const lLy = lerp(188, 174, t);
+        const rLy = lerp(188, 174, t);
+        const lSx = lerp(366, spindleCx - 14, t);
+        const rSx = lerp(396, spindleCx + 14, t);
+        const lSy = lerp(220, 224, t);
+        const rSy = lerp(220, 224, t);
         cellsMarkup = `
-          <g transform="translate(380, 198)">
-            <circle cx="0" cy="0" r="${cellR}" fill="${fill}" stroke="${stroke}" stroke-width="3.5"/>
-            <line x1="${cx - 380 - 65}" y1="0" x2="${cx - 380 - 14}" y2="-22" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="4 3"/>
-            <line x1="${cx - 380 + 65}" y1="0" x2="${cx - 380 + 14}" y2="-22" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="4 3"/>
-            <line x1="${cx - 380 - 65}" y1="0" x2="${cx - 380 - 14}" y2="24" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="4 3"/>
-            <line x1="${cx - 380 + 65}" y1="0" x2="${cx - 380 + 14}" y2="24" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="4 3"/>
-            ${renderChromosome(cx - 380 - 15, -24, 40, colorOf(alleles.leftLarge), true, 0)}
-            ${renderChromosome(cx - 380 + 15, -24, 40, colorOf(alleles.rightLarge), true, 0)}
-            ${renderChromosome(cx - 380 - 14, 26, 26, colorOf(alleles.leftSmall), true, 0)}
-            ${renderChromosome(cx - 380 + 14, 26, 26, colorOf(alleles.rightSmall), true, 0)}
-            <text x="0" y="${cellR + 22}" text-anchor="middle" font-size="13" font-weight="800" fill="#0F172A">対合して二価染色体を形成（パターン${state.assortmentPattern + 1}）${isSperm ? '' : ' ※紡錘体が端に寄る！'}</text>
-          </g>`;
-    } else if (stage.index === 4) {
+          <circle cx="380" cy="198" r="${cellR.toFixed(1)}" fill="${fill}" stroke="${stroke}" stroke-width="3.5"/>
+          <g opacity="${t.toFixed(2)}">
+            <line x1="${(spindleCx - 64).toFixed(1)}" y1="198" x2="${lLx.toFixed(1)}" y2="${lLy.toFixed(1)}" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="4 3"/>
+            <line x1="${(spindleCx + 64).toFixed(1)}" y1="198" x2="${rLx.toFixed(1)}" y2="${rLy.toFixed(1)}" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="4 3"/>
+            <line x1="${(spindleCx - 64).toFixed(1)}" y1="198" x2="${lSx.toFixed(1)}" y2="${lSy.toFixed(1)}" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="4 3"/>
+            <line x1="${(spindleCx + 64).toFixed(1)}" y1="198" x2="${rSx.toFixed(1)}" y2="${rSy.toFixed(1)}" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="4 3"/>
+          </g>
+          ${renderMorphChromosome(lLx, lLy, 40, colorOf(alleles.leftLarge), 1, 0)}
+          ${renderMorphChromosome(rLx, rLy, 40, colorOf(alleles.rightLarge), 1, 0)}
+          ${renderMorphChromosome(lSx, lSy, 26, colorOf(alleles.leftSmall), 1, 0)}
+          ${renderMorphChromosome(rSx, rSy, 26, colorOf(alleles.rightSmall), 1, 0)}
+          <text x="380" y="324" text-anchor="middle" font-size="13" font-weight="800" fill="#0F172A">相同染色体が対合して二価染色体を形成（パターン${state.assortmentPattern + 1}）${isSperm ? '' : ' ※紡錘体が端へ移動'}</text>`;
+    } else if (p < 4) {
+        // 3 → 4：減数第一分裂（相同染色体が左右に引っ張られて分離＋均等/不等分裂！）
+        const t = easeInOut(p - 3);
+        const leftCx = isSperm ? lerp(380, 265, t) : lerp(380, 320, t);
+        const rightCx = isSperm ? lerp(380, 495, t) : lerp(418, 492, t);
+        const leftR = isSperm ? lerp(92, 68, t) : lerp(102, 92, t);
+        const rightR = isSperm ? lerp(92, 68, t) : lerp(48, 30, t);
+        const leftFill = isSperm ? '#CCFBF1' : '#FEF3C7';
+        const leftStroke = isSperm ? '#0D9488' : '#D97706';
+        const rightFill = isSperm ? '#CCFBF1' : '#F1F5F9';
+        const rightStroke = isSperm ? '#0D9488' : '#64748B';
+
+        cellsMarkup = `
+          <g transform="translate(${leftCx.toFixed(1)}, 198)">
+            <circle cx="0" cy="0" r="${leftR.toFixed(1)}" fill="${leftFill}" stroke="${leftStroke}" stroke-width="3.5"/>
+            ${renderMorphChromosome(-14, -12, 40, colorOf(alleles.leftLarge), 1, 0)}
+            ${renderMorphChromosome(16, 16, 26, colorOf(alleles.leftSmall), 1, 0)}
+          </g>
+          <g transform="translate(${rightCx.toFixed(1)}, 198)">
+            <circle cx="0" cy="0" r="${rightR.toFixed(1)}" fill="${rightFill}" stroke="${rightStroke}" stroke-width="3"/>
+            ${renderMorphChromosome(isSperm ? -14 : -6, isSperm ? -12 : -4, isSperm ? 40 : 22, colorOf(alleles.rightLarge), 1, 0)}
+            ${renderMorphChromosome(isSperm ? 16 : 7, isSperm ? 16 : 8, isSperm ? 26 : 14, colorOf(alleles.rightSmall), 1, 0)}
+          </g>
+          <text x="380" y="324" text-anchor="middle" font-size="13" font-weight="800" fill="#0F172A">${
+              isSperm
+                  ? '減数第一分裂：相同染色体が分離 → 二次精母細胞 ×2 (n=2, 2C)'
+                  : '減数第一分裂（不等分裂）：二次卵母細胞 ＋ 第一極体 (n=2, 2C)'
+          }</text>`;
+    } else if (p < 5) {
+        // 4 → 5：減数第二分裂（染色分体がパカッと開いて分離し、4細胞へ！）
+        const t = easeInOut(p - 4);
+        const spread = 1 - t;
         if (isSperm) {
-            cellsMarkup = `
-              <g transform="translate(265, 198)">
-                <circle cx="0" cy="0" r="68" fill="#CCFBF1" stroke="#0D9488" stroke-width="3.5"/>
-                ${renderChromosome(-14, -10, 40, colorOf(alleles.leftLarge), true, 0)}
-                ${renderChromosome(16, 16, 26, colorOf(alleles.leftSmall), true, 0)}
-                <text x="0" y="92" text-anchor="middle" font-size="13" font-weight="800" fill="#115E59">二次精母細胞 (n=2, 2C)</text>
-              </g>
-              <g transform="translate(495, 198)">
-                <circle cx="0" cy="0" r="68" fill="#CCFBF1" stroke="#0D9488" stroke-width="3.5"/>
-                ${renderChromosome(-14, -10, 40, colorOf(alleles.rightLarge), true, 0)}
-                ${renderChromosome(16, 16, 26, colorOf(alleles.rightSmall), true, 0)}
-                <text x="0" y="92" text-anchor="middle" font-size="13" font-weight="800" fill="#115E59">二次精母細胞 (n=2, 2C)</text>
-              </g>`;
+            const c1x = lerp(265, 155, t);
+            const c2x = lerp(265, 305, t);
+            const c3x = lerp(495, 455, t);
+            const c4x = lerp(495, 605, t);
+            const r = lerp(68, 52, t);
+            const xs = [c1x, c2x, c3x, c4x];
+            cellsMarkup =
+                xs
+                    .map((x, idx) => {
+                        const isLeft = idx < 2;
+                        const cL = colorOf(isLeft ? alleles.leftLarge : alleles.rightLarge);
+                        const cS = colorOf(isLeft ? alleles.leftSmall : alleles.rightSmall);
+                        return `
+                          <g transform="translate(${x.toFixed(1)}, 198)">
+                            <circle cx="0" cy="0" r="${r.toFixed(1)}" fill="#E0F2FE" stroke="#0284C7" stroke-width="3"/>
+                            ${renderMorphChromosome(-10, -8, 34, cL, spread, -6)}
+                            ${renderMorphChromosome(12, 12, 22, cS, spread, 8)}
+                          </g>`;
+                    })
+                    .join('') +
+                `<text x="380" y="310" text-anchor="middle" font-size="13" font-weight="800" fill="#0369A1">減数第二分裂：染色分体が分離 → 精細胞 ×4 (n=2, C)</text>`;
         } else {
+            const eggX = lerp(320, 290, t);
+            const pb2X = lerp(320, 470, t);
+            const pb2Y = lerp(198, 145, t);
+            const pb3X = lerp(492, 470, t);
+            const pb3Y = lerp(198, 205, t);
+            const pb4X = lerp(492, 470, t);
+            const pb4Y = lerp(198, 260, t);
             cellsMarkup = `
-              <g transform="translate(320, 198)">
-                <circle cx="0" cy="0" r="94" fill="#FEF3C7" stroke="#D97706" stroke-width="3.5"/>
-                ${renderChromosome(-16, -12, 42, colorOf(alleles.leftLarge), true, 0)}
-                ${renderChromosome(18, 18, 26, colorOf(alleles.leftSmall), true, 0)}
-                <text x="0" y="116" text-anchor="middle" font-size="13.5" font-weight="800" fill="#92400E">二次卵母細胞 (n=2, 2C)</text>
-              </g>
-              <g transform="translate(490, 198)">
-                <circle cx="0" cy="0" r="30" fill="#F1F5F9" stroke="#64748B" stroke-width="2.5"/>
-                ${renderChromosome(-6, -4, 20, colorOf(alleles.rightLarge), true, 0)}
-                ${renderChromosome(7, 8, 14, colorOf(alleles.rightSmall), true, 0)}
-                <text x="0" y="52" text-anchor="middle" font-size="12.5" font-weight="800" fill="#475569">第一極体 (n=2, 2C)</text>
-                <text x="0" y="68" text-anchor="middle" font-size="11" font-weight="700" fill="#DC2626">← 不等分裂！</text>
-              </g>`;
-        }
-    } else if (stage.index === 5) {
-        if (isSperm) {
-            const xs = [155, 305, 455, 605];
-            cellsMarkup = xs
-                .map((x, idx) => {
-                    const isLeft = idx < 2;
-                    const cL = colorOf(isLeft ? alleles.leftLarge : alleles.rightLarge);
-                    const cS = colorOf(isLeft ? alleles.leftSmall : alleles.rightSmall);
-                    return `
-                      <g transform="translate(${x}, 198)">
-                        <circle cx="0" cy="0" r="52" fill="#E0F2FE" stroke="#0284C7" stroke-width="3"/>
-                        ${renderChromosome(-10, -8, 34, cL, false, -6)}
-                        ${renderChromosome(12, 12, 22, cS, false, 8)}
-                        <text x="0" y="74" text-anchor="middle" font-size="12.5" font-weight="800" fill="#0369A1">精細胞 (n, C)</text>
-                      </g>`;
-                })
-                .join('');
-        } else {
-            cellsMarkup = `
-              <g transform="translate(290, 198)">
+              <g transform="translate(${eggX.toFixed(1)}, 198)">
                 <circle cx="0" cy="0" r="92" fill="#FEF3C7" stroke="#D97706" stroke-width="3.5"/>
-                ${renderChromosome(-14, -10, 40, colorOf(alleles.leftLarge), false, -8)}
-                ${renderChromosome(16, 16, 26, colorOf(alleles.leftSmall), false, 8)}
-                <text x="0" y="114" text-anchor="middle" font-size="13.5" font-weight="800" fill="#92400E">卵細胞 ×1 (n=2, C)</text>
+                ${renderMorphChromosome(-14, -10, 40, colorOf(alleles.leftLarge), spread, -8)}
+                ${renderMorphChromosome(16, 16, 26, colorOf(alleles.leftSmall), spread, 8)}
               </g>
-              <g transform="translate(470, 145)">
-                <circle cx="0" cy="0" r="24" fill="#F1F5F9" stroke="#64748B" stroke-width="2"/>
-                ${renderChromosome(-5, -3, 16, colorOf(alleles.leftLarge), false, 0)}
-                ${renderChromosome(6, 5, 11, colorOf(alleles.leftSmall), false, 0)}
-                <text x="44" y="5" font-size="12" font-weight="700" fill="#475569">第二極体 (n, C)</text>
+              <g transform="translate(${pb2X.toFixed(1)}, ${pb2Y.toFixed(1)})">
+                <circle cx="0" cy="0" r="${lerp(30, 24, t).toFixed(1)}" fill="#F1F5F9" stroke="#64748B" stroke-width="2"/>
+                ${renderMorphChromosome(-5, -3, 16, colorOf(alleles.leftLarge), spread, 0)}
+                ${renderMorphChromosome(6, 5, 11, colorOf(alleles.leftSmall), spread, 0)}
               </g>
-              <g transform="translate(470, 205)">
-                <circle cx="0" cy="0" r="22" fill="#F1F5F9" stroke="#64748B" stroke-width="2"/>
-                ${renderChromosome(-5, -3, 15, colorOf(alleles.rightLarge), false, 0)}
-                ${renderChromosome(6, 5, 10, colorOf(alleles.rightSmall), false, 0)}
-                <text x="44" y="5" font-size="12" font-weight="700" fill="#475569">極体 (n, C)</text>
+              <g transform="translate(${pb3X.toFixed(1)}, ${pb3Y.toFixed(1)})">
+                <circle cx="0" cy="0" r="${lerp(30, 22, t).toFixed(1)}" fill="#F1F5F9" stroke="#64748B" stroke-width="2"/>
+                ${renderMorphChromosome(-5, -3, 15, colorOf(alleles.rightLarge), spread, 0)}
+                ${renderMorphChromosome(6, 5, 10, colorOf(alleles.rightSmall), spread, 0)}
               </g>
-              <g transform="translate(470, 260)">
-                <circle cx="0" cy="0" r="22" fill="#F1F5F9" stroke="#64748B" stroke-width="2"/>
-                ${renderChromosome(-5, -3, 15, colorOf(alleles.rightLarge), false, 0)}
-                ${renderChromosome(6, 5, 10, colorOf(alleles.rightSmall), false, 0)}
-                <text x="44" y="5" font-size="12" font-weight="700" fill="#475569">極体 (n, C)</text>
-              </g>`;
+              <g transform="translate(${pb4X.toFixed(1)}, ${pb4Y.toFixed(1)})">
+                <circle cx="0" cy="0" r="${lerp(30, 22, t).toFixed(1)}" fill="#F1F5F9" stroke="#64748B" stroke-width="2"/>
+                ${renderMorphChromosome(-5, -3, 15, colorOf(alleles.rightLarge), spread, 0)}
+                ${renderMorphChromosome(6, 5, 10, colorOf(alleles.rightSmall), spread, 0)}
+              </g>
+              <text x="512" y="206" font-size="12" font-weight="700" fill="#475569">極体 ×3 (n, C)</text>
+              <text x="380" y="324" text-anchor="middle" font-size="13" font-weight="800" fill="#92400E">減数第二分裂：卵細胞 ×1 ＋ 極体 ×3 (n=2, C)</text>`;
         }
     } else {
+        // 5 → 6：分化・完成（精子は頭部が細くなりべん毛がスルスル伸長／卵は成熟し極体が退化！）
+        const t = easeInOut(p - 5);
         if (isSperm) {
             const xs = [155, 305, 455, 605];
-            cellsMarkup = xs
-                .map((x, idx) => {
-                    const isLeft = idx < 2;
-                    const cL = colorOf(isLeft ? alleles.leftLarge : alleles.rightLarge);
-                    const cS = colorOf(isLeft ? alleles.leftSmall : alleles.rightSmall);
-                    return `
-                      <g transform="translate(${x}, 182)">
-                        <path d="M 0,28 Q -16,58 4,82 Q 20,100 -4,116" fill="none" stroke="#0284C7" stroke-width="4" stroke-linecap="round"/>
-                        <rect x="-6" y="16" width="12" height="16" rx="5" fill="#F59E0B"/>
-                        <ellipse cx="0" cy="-6" rx="22" ry="26" fill="#E0F2FE" stroke="#0284C7" stroke-width="3"/>
-                        ${renderChromosome(-6, -8, 20, cL, false, -5)}
-                        ${renderChromosome(7, 2, 14, cS, false, 8)}
-                        <text x="0" y="138" text-anchor="middle" font-size="12.5" font-weight="800" fill="#0369A1">精子 ${idx + 1} (n, C)</text>
-                      </g>`;
-                })
-                .join('');
+            const rx = lerp(52, 22, t);
+            const ry = lerp(52, 26, t);
+            const tailLen = lerp(0, 92, t);
+            cellsMarkup =
+                xs
+                    .map((x, idx) => {
+                        const isLeft = idx < 2;
+                        const cL = colorOf(isLeft ? alleles.leftLarge : alleles.rightLarge);
+                        const cS = colorOf(isLeft ? alleles.leftSmall : alleles.rightSmall);
+                        const cy = lerp(198, 176, t);
+                        const wave = Math.sin(t * Math.PI * 3 + idx) * 8 * t;
+                        return `
+                          <g transform="translate(${x}, ${cy.toFixed(1)})">
+                            ${
+                                tailLen > 3
+                                    ? `<path d="M 0,${ry.toFixed(1)} Q ${(-14 + wave).toFixed(1)},${(ry + tailLen * 0.45).toFixed(1)} ${(4 - wave).toFixed(1)},${(ry + tailLen * 0.75).toFixed(1)} Q ${(14 + wave).toFixed(1)},${(ry + tailLen * 0.9).toFixed(1)} 0,${(ry + tailLen).toFixed(1)}" fill="none" stroke="#0284C7" stroke-width="4" stroke-linecap="round"/>`
+                                    : ''
+                            }
+                            ${
+                                t > 0.25
+                                    ? `<rect x="-6" y="${(ry - 6).toFixed(1)}" width="12" height="${(15 * t).toFixed(1)}" rx="5" fill="#F59E0B"/>`
+                                    : ''
+                            }
+                            <ellipse cx="0" cy="0" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="#E0F2FE" stroke="#0284C7" stroke-width="3"/>
+                            ${renderMorphChromosome(lerp(-10, -6, t), lerp(-8, -4, t), lerp(34, 20, t), cL, 0, -5)}
+                            ${renderMorphChromosome(lerp(12, 7, t), lerp(12, 4, t), lerp(22, 14, t), cS, 0, 8)}
+                          </g>`;
+                    })
+                    .join('') +
+                `<text x="380" y="324" text-anchor="middle" font-size="13.5" font-weight="800" fill="#0369A1">分化・完成：べん毛が伸びて運動性の高い精子 ×4個 (n=2, C)</text>`;
         } else {
+            const pbOp = lerp(1, 0.28, t);
+            const pbR = lerp(22, 14, t);
             cellsMarkup = `
               <g transform="translate(290, 198)">
-                <circle cx="0" cy="0" r="96" fill="#FEF08A" stroke="#CA8A04" stroke-width="4"/>
-                <circle cx="0" cy="0" r="78" fill="#FEF9C3" stroke="#EAB308" stroke-width="2" stroke-dasharray="6 4"/>
-                ${renderChromosome(-14, -10, 40, colorOf(alleles.leftLarge), false, -8)}
-                ${renderChromosome(16, 16, 26, colorOf(alleles.leftSmall), false, 8)}
-                <text x="0" y="118" text-anchor="middle" font-size="14" font-weight="800" fill="#854D0E">成熟した卵 ×1個 (n=2, C)</text>
+                <circle cx="0" cy="0" r="${lerp(92, 96, t).toFixed(1)}" fill="${t > 0.5 ? '#FEF08A' : '#FEF3C7'}" stroke="#CA8A04" stroke-width="4"/>
+                <circle cx="0" cy="0" r="78" fill="#FEF9C3" stroke="#EAB308" stroke-width="2" stroke-dasharray="6 4" opacity="${t.toFixed(2)}"/>
+                ${renderMorphChromosome(-14, -10, 40, colorOf(alleles.leftLarge), 0, -8)}
+                ${renderMorphChromosome(16, 16, 26, colorOf(alleles.leftSmall), 0, 8)}
               </g>
-              <g opacity="0.45">
-                <circle cx="475" cy="148" r="18" fill="#E2E8F0" stroke="#64748B" stroke-width="2" stroke-dasharray="4 3"/>
-                <circle cx="475" cy="202" r="18" fill="#E2E8F0" stroke="#64748B" stroke-width="2" stroke-dasharray="4 3"/>
-                <circle cx="475" cy="256" r="18" fill="#E2E8F0" stroke="#64748B" stroke-width="2" stroke-dasharray="4 3"/>
-                <text x="510" y="206" font-size="13" font-weight="800" fill="#475569">3個の極体は退化・消失</text>
-              </g>`;
+              <g opacity="${pbOp.toFixed(2)}">
+                <circle cx="475" cy="148" r="${pbR.toFixed(1)}" fill="#E2E8F0" stroke="#64748B" stroke-width="2" stroke-dasharray="4 3"/>
+                <circle cx="475" cy="202" r="${pbR.toFixed(1)}" fill="#E2E8F0" stroke="#64748B" stroke-width="2" stroke-dasharray="4 3"/>
+                <circle cx="475" cy="256" r="${pbR.toFixed(1)}" fill="#E2E8F0" stroke="#64748B" stroke-width="2" stroke-dasharray="4 3"/>
+                <text x="506" y="206" font-size="13" font-weight="800" fill="#475569">3個の極体は退化・消失</text>
+              </g>
+              <text x="380" y="324" text-anchor="middle" font-size="13.5" font-weight="800" fill="#854D0E">成熟した卵 ×1個 (n=2, C) — 栄養を1個に集中！</text>`;
         }
     }
 
+    // 連続移動するDNA量グラフ
     const axisLabels = ['始原生殖', '原細胞', '一次母細胞', '一分裂中期', '一分裂完了', '二分裂完了', '分化完成'];
     const graphPoints = GAMETOGENESIS_STAGES.map((st, idx) => {
         const gx = 92 + idx * 102;
         const gy = st.dnaAmountC === 4 ? 386 : st.dnaAmountC === 2 ? 426 : 448;
         return { gx, gy, st, axisLabel: axisLabels[idx] ?? st.shortLabel };
     });
-    const polyline = graphPoints.map((p) => `${p.gx},${p.gy}`).join(' ');
-    const curPt = graphPoints[stage.index] ;
+    const polyline = graphPoints.map((pt) => `${pt.gx},${pt.gy}`).join(' ');
+    const lo = Math.floor(p);
+    const hi = Math.min(6, lo + 1);
+    const frac = p - lo;
+    const curGx = lerp(graphPoints[lo] .gx, graphPoints[hi] .gx, frac);
+    const curGy = lerp(graphPoints[lo] .gy, graphPoints[hi] .gy, frac);
 
     return `
-<svg viewBox="0 0 760 500" class="lab-svg" role="img" aria-label="生殖細胞形成と減数分裂のシミュレーション図">
+<svg viewBox="0 0 760 500" class="lab-svg" role="img" aria-label="生殖細胞形成と減数分裂の連続アニメーション図">
   <rect x="0" y="0" width="760" height="500" rx="20" fill="#F8FAFC"/>
 
   <!-- 上部ステータスバッジ -->
@@ -503,10 +587,10 @@ export function renderGametogenesisSvg(state                    )         {
   <rect x="128" y="76" width="10" height="16" rx="4" fill="${RED}"/>
   <text x="144" y="89" font-size="11.5" font-weight="700" fill="#334155">母由来染色体</text>
 
-  <!-- 細胞描画エリア -->
+  <!-- 連続アニメーション細胞エリア -->
   ${cellsMarkup}
 
-  <!-- 下部：1細胞あたりDNA量推移グラフ -->
+  <!-- 下部：1細胞あたりDNA量推移グラフ（連続追従） -->
   <rect x="20" y="346" width="720" height="138" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
   <text x="36" y="368" font-size="12.5" font-weight="800" fill="#0F172A">📊 1細胞あたりの相対DNA量（C）の変化</text>
 
@@ -517,15 +601,16 @@ export function renderGametogenesisSvg(state                    )         {
   <line x1="72" y1="448" x2="720" y2="448" stroke="#E2E8F0" stroke-dasharray="4 4"/>
   <text x="64" y="452" text-anchor="end" font-size="11" font-weight="700" fill="#64748B">1C</text>
 
-  <rect x="${curPt.gx - 36}" y="374" width="72" height="98" rx="10" fill="#CCFBF1" opacity="0.6"/>
+  <rect x="${(curGx - 32).toFixed(1)}" y="374" width="64" height="98" rx="10" fill="#CCFBF1" opacity="0.6"/>
   <polyline points="${polyline}" fill="none" stroke="#006B5F" stroke-width="3.5" stroke-linejoin="round"/>
   ${graphPoints
       .map(
-          (p) => `
-    <circle cx="${p.gx}" cy="${p.gy}" r="${p.st.index === stage.index ? 7 : 4.5}" fill="${p.st.index === stage.index ? '#F59E0B' : '#006B5F'}" stroke="#FFFFFF" stroke-width="2"/>
-    <text x="${p.gx}" y="472" text-anchor="middle" font-size="10.5" font-weight="${p.st.index === stage.index ? '800' : '600'}" fill="${p.st.index === stage.index ? '#0F172A' : '#64748B'}">${escapeXml(p.axisLabel)}</text>`,
+          (pt) => `
+    <circle cx="${pt.gx}" cy="${pt.gy}" r="4.5" fill="#006B5F" stroke="#FFFFFF" stroke-width="1.5"/>
+    <text x="${pt.gx}" y="472" text-anchor="middle" font-size="10.5" font-weight="${pt.st.index === stage.index ? '800' : '600'}" fill="${pt.st.index === stage.index ? '#0F172A' : '#64748B'}">${escapeXml(pt.axisLabel)}</text>`,
       )
       .join('')}
+  <circle cx="${curGx.toFixed(1)}" cy="${curGy.toFixed(1)}" r="7.5" fill="#F59E0B" stroke="#FFFFFF" stroke-width="2.5"/>
 </svg>`;
 }
 

@@ -257,12 +257,12 @@ function renderControlPanel()       {
           </div>
 
           <div class="panel-section">
-            <div class="section-label">② 分裂ステップを進める（${gmState.stageIndex + 1} / ${GAMETOGENESIS_STAGES.length}）</div>
-            <input type="range" id="gm-slider" class="range-input" min="0" max="${GAMETOGENESIS_STAGES.length - 1}" step="1" value="${gmState.stageIndex}" aria-label="生殖細胞形成のステップ"/>
+            <div class="section-label">② 連続アニメーション再生（Step ${gmState.stageIndex + 1} / ${GAMETOGENESIS_STAGES.length}）</div>
+            <input type="range" id="gm-slider" class="range-input" min="0" max="${GAMETOGENESIS_STAGES.length - 1}" step="0.02" value="${gmState.progress.toFixed(2)}" aria-label="生殖細胞形成の連続アニメーション位置"/>
             <div class="action-row">
-              <button type="button" class="secondary-btn" data-action="gm-prev" ${gmState.stageIndex === 0 ? 'disabled' : ''}>◀ 前へ</button>
-              <button type="button" class="primary-btn" data-action="gm-play">${gmState.isPlaying ? '⏸ 停止' : '▶ 自動再生'}</button>
-              <button type="button" class="secondary-btn" data-action="gm-next" ${gmState.stageIndex === GAMETOGENESIS_STAGES.length - 1 ? 'disabled' : ''}>次へ ▶</button>
+              <button type="button" class="secondary-btn" data-action="gm-prev" ${gmState.stageIndex === 0 ? 'disabled' : ''}>◀ 前の段階</button>
+              <button type="button" class="primary-btn" data-action="gm-play">${gmState.isPlaying ? '⏸ 停止' : '▶ 連続再生'}</button>
+              <button type="button" class="secondary-btn" data-action="gm-next" ${gmState.stageIndex === GAMETOGENESIS_STAGES.length - 1 ? 'disabled' : ''}>次の段階 ▶</button>
             </div>
             <button type="button" class="accent-btn" data-action="gm-shuffle">🎲 相同染色体の並びをシャッフル（独立の法則）</button>
           </div>
@@ -460,17 +460,23 @@ function handlePanelClick(event            )       {
     } else if (action === 'gm-prev') {
         gmState.isPlaying = false;
         gmState.whatIf = 'none';
-        gmState.stageIndex = Math.max(0, gmState.stageIndex - 1);
+        const target = Math.max(0, Math.round(gmState.progress) - 1);
+        gmState.stageIndex = target;
+        gmState.targetProgress = target;
         SOUND.playStep();
     } else if (action === 'gm-next') {
         gmState.isPlaying = false;
         gmState.whatIf = 'none';
-        gmState.stageIndex = Math.min(GAMETOGENESIS_STAGES.length - 1, gmState.stageIndex + 1);
+        const target = Math.min(GAMETOGENESIS_STAGES.length - 1, Math.round(gmState.progress) + 1);
+        gmState.stageIndex = target;
+        gmState.targetProgress = target;
         SOUND.playStep();
     } else if (action === 'gm-play') {
         gmState.whatIf = 'none';
+        gmState.targetProgress = null;
         gmState.isPlaying = !gmState.isPlaying;
-        if (gmState.isPlaying && gmState.stageIndex >= GAMETOGENESIS_STAGES.length - 1) {
+        if (gmState.isPlaying && gmState.progress >= GAMETOGENESIS_STAGES.length - 1) {
+            gmState.progress = 0;
             gmState.stageIndex = 0;
         }
         SOUND.playClick();
@@ -538,9 +544,22 @@ function handlePanelInput(event       )       {
 
     if (input.id === 'gm-slider') {
         gmState.isPlaying = false;
+        gmState.targetProgress = null;
         gmState.whatIf = 'none';
-        gmState.stageIndex = Number(input.value);
-        renderAll();
+        gmState.progress = Number(input.value);
+        const nextStage = Math.round(gmState.progress);
+        const changedStage = nextStage !== gmState.stageIndex;
+        gmState.stageIndex = nextStage;
+        renderStage();
+        if (changedStage) {
+            renderControlPanel();
+            const justFinished = evaluateMissions('gametogenesis');
+            updateStoryToolbar();
+            if (justFinished && activeModalMode === 'none') {
+                SOUND.playSpark();
+                openStoryModal('summary');
+            }
+        }
     } else if (input.id === 'rep-slider') {
         repState.isPlaying = false;
         repState.progress = Number(input.value);
@@ -568,35 +587,72 @@ function handlePanelInput(event       )       {
     }
 }
 
-let gmAccumSec = 0;
-
 function tick(nowMs        )       {
     const dt = lastFrameMs === 0 ? 0.016 : Math.min(0.08, (nowMs - lastFrameMs) / 1000);
     lastFrameMs = nowMs;
 
-    if (activeLab === 'transcription' && trState.isPlaying) {
-        const ev = evaluateTranscription(trState);
-        if (ev.level === 'none') {
-            trState.isPlaying = false;
-        } else {
-            const speed = ev.level === 'high' ? 42 : 11;
-            trState.mrnaProgress += speed * dt;
-            if (trState.mrnaProgress >= 100) {
-                trState.mrnaProgress = 0;
-            }
-            renderStage();
+    if (activeLab === 'transcription') {
+        let dirty = false;
+        const targetLoop = trState.isDnaLooped ? 1 : 0;
+        if (Math.abs(trState.loopProgress - targetLoop) > 0.005) {
+            const step = 1.9 * dt;
+            trState.loopProgress =
+                trState.loopProgress < targetLoop
+                    ? Math.min(1, trState.loopProgress + step)
+                    : Math.max(0, trState.loopProgress - step);
+            dirty = true;
+        } else if (trState.loopProgress !== targetLoop) {
+            trState.loopProgress = targetLoop;
+            dirty = true;
         }
-    } else if (activeLab === 'gametogenesis' && gmState.isPlaying) {
-        gmAccumSec += dt;
-        if (gmAccumSec >= 1.7) {
-            gmAccumSec = 0;
-            if (gmState.stageIndex < GAMETOGENESIS_STAGES.length - 1) {
-                gmState.stageIndex += 1;
-                SOUND.playStep();
-                renderAll();
+
+        if (trState.isPlaying) {
+            const ev = evaluateTranscription(trState);
+            if (ev.level === 'none') {
+                trState.isPlaying = false;
             } else {
+                const speed = ev.level === 'high' ? 42 : 11;
+                trState.mrnaProgress += speed * dt;
+                if (trState.mrnaProgress >= 100) trState.mrnaProgress = 0;
+                dirty = true;
+            }
+        }
+        if (dirty) renderStage();
+    } else if (activeLab === 'gametogenesis') {
+        let dirty = false;
+        if (gmState.isPlaying) {
+            gmState.progress += 0.62 * dt;
+            if (gmState.progress >= GAMETOGENESIS_STAGES.length - 1) {
+                gmState.progress = GAMETOGENESIS_STAGES.length - 1;
                 gmState.isPlaying = false;
-                renderAll();
+            }
+            dirty = true;
+        } else if (gmState.targetProgress !== null) {
+            const diff = gmState.targetProgress - gmState.progress;
+            const step = 1.65 * dt;
+            if (Math.abs(diff) <= step) {
+                gmState.progress = gmState.targetProgress;
+                gmState.targetProgress = null;
+            } else {
+                gmState.progress += Math.sign(diff) * step;
+            }
+            dirty = true;
+        }
+        if (dirty) {
+            const rounded = Math.round(gmState.progress);
+            const stageChanged = rounded !== gmState.stageIndex;
+            gmState.stageIndex = rounded;
+            renderStage();
+            const slider = document.getElementById('gm-slider')                           ;
+            if (slider) slider.value = gmState.progress.toFixed(2);
+            if (stageChanged || (!gmState.isPlaying && gmState.targetProgress === null)) {
+                renderControlPanel();
+                const justFinished = evaluateMissions('gametogenesis');
+                updateStoryToolbar();
+                if (justFinished && activeModalMode === 'none') {
+                    SOUND.playSpark();
+                    openStoryModal('summary');
+                }
             }
         }
     } else if (activeLab === 'replication' && repState.isPlaying) {
