@@ -346,6 +346,108 @@ function renderReplicatingChromosome(
     </g>`;
 }
 
+/**
+ * 1つの細胞が伸びてくびれ、細胞膜が切れて2つの細胞になる様子を描画するヘルパー
+ * t: 0.0（1細胞）〜 0.78（くびれが極限まで細くなり膜が切れる）〜 1.0（完全に分離した2細胞）
+ * 均等分裂（r1 === r2）にも、卵形成の不等分裂（r1 > r2）にも、縦方向の分裂にも対応！
+ */
+function renderDividingMembrane(
+    x1: number,
+    y1: number,
+    r1: number,
+    x2: number,
+    y2: number,
+    r2: number,
+    t: number,
+    fill1: string,
+    stroke1: string,
+    fill2 = fill1,
+    stroke2 = stroke1,
+    strokeWidth = 3.2,
+): string {
+    const c = Math.max(0, Math.min(1, t));
+    const cutT = 0.78;
+
+    // まだ1つの細胞膜としてつながっている（くびれ進行中）
+    if (c < cutT) {
+        const u = c / cutT; // 0 → 1（0で1個の球、1でくびれ幅がほぼ0）
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 1.5) {
+            return `<circle cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="${r1.toFixed(1)}" fill="${fill1}" stroke="${stroke1}" stroke-width="${strokeWidth}"/>`;
+        }
+        // 単位方向ベクトル (ux, uy) と法線ベクトル (nx, ny)
+        const ux = dx / dist;
+        const uy = dy / dist;
+        const nx = -uy;
+        const ny = ux;
+
+        // くびれ中心（不等分裂では小さい細胞寄り）
+        const ratio = r1 / (r1 + r2);
+        const mx = x1 + dx * ratio;
+        const my = y1 + dy * ratio;
+        const minR = Math.min(r1, r2);
+        // くびれの半幅：最初はふっくら、cutT直前で 2.5px まで細くくびれる！
+        const pinchHalf = Math.max(2.5, minR * (0.94 * (1 - Math.pow(u, 1.35))));
+
+        // 左極・右極・上下のくびれ点
+        const pL_x = x1 - ux * r1;
+        const pL_y = y1 - uy * r1;
+        const pR_x = x2 + ux * r2;
+        const pR_y = y2 + uy * r2;
+        const pT_x = mx + nx * pinchHalf;
+        const pT_y = my + ny * pinchHalf;
+        const pB_x = mx - nx * pinchHalf;
+        const pB_y = my - ny * pinchHalf;
+
+        // 上側・下側それぞれのベジェ制御点
+        const k1 = r1 * 0.62;
+        const k2 = r2 * 0.62;
+        const c1T_x = pL_x + nx * (r1 * 0.96);
+        const c1T_y = pL_y + ny * (r1 * 0.96);
+        const c2T_x = x1 + ux * k1 + nx * (r1 * 0.96);
+        const c2T_y = y1 + uy * k1 + ny * (r1 * 0.96);
+
+        const c3T_x = x2 - ux * k2 + nx * (r2 * 0.96);
+        const c3T_y = y2 - uy * k2 + ny * (r2 * 0.96);
+        const c4T_x = pR_x + nx * (r2 * 0.96);
+        const c4T_y = pR_y + ny * (r2 * 0.96);
+
+        const c4B_x = pR_x - nx * (r2 * 0.96);
+        const c4B_y = pR_y - ny * (r2 * 0.96);
+        const c3B_x = x2 - ux * k2 - nx * (r2 * 0.96);
+        const c3B_y = y2 - uy * k2 - ny * (r2 * 0.96);
+
+        const c2B_x = x1 + ux * k1 - nx * (r1 * 0.96);
+        const c2B_y = y1 + uy * k1 - ny * (r1 * 0.96);
+        const c1B_x = pL_x - nx * (r1 * 0.96);
+        const c1B_y = pL_y - ny * (r1 * 0.96);
+
+        const pathD = [
+            `M ${pL_x.toFixed(1)},${pL_y.toFixed(1)}`,
+            `C ${c1T_x.toFixed(1)},${c1T_y.toFixed(1)} ${c2T_x.toFixed(1)},${c2T_y.toFixed(1)} ${pT_x.toFixed(1)},${pT_y.toFixed(1)}`,
+            `C ${c3T_x.toFixed(1)},${c3T_y.toFixed(1)} ${c4T_x.toFixed(1)},${c4T_y.toFixed(1)} ${pR_x.toFixed(1)},${pR_y.toFixed(1)}`,
+            `C ${c4B_x.toFixed(1)},${c4B_y.toFixed(1)} ${c3B_x.toFixed(1)},${c3B_y.toFixed(1)} ${pB_x.toFixed(1)},${pB_y.toFixed(1)}`,
+            `C ${c2B_x.toFixed(1)},${c2B_y.toFixed(1)} ${c1B_x.toFixed(1)},${c1B_y.toFixed(1)} ${pL_x.toFixed(1)},${pL_y.toFixed(1)}`,
+            'Z',
+        ].join(' ');
+
+        // くびれが深くなってきたら切断ラインを淡く強調
+        const furrowMark =
+            u > 0.35
+                ? `<line x1="${(mx + nx * (pinchHalf + 10)).toFixed(1)}" y1="${(my + ny * (pinchHalf + 10)).toFixed(1)}" x2="${(mx - nx * (pinchHalf + 10)).toFixed(1)}" y2="${(my - ny * (pinchHalf + 10)).toFixed(1)}" stroke="#E11D48" stroke-width="2" stroke-dasharray="3 3" opacity="${((u - 0.35) * 1.2).toFixed(2)}"/>`
+                : '';
+
+        return `<path d="${pathD}" fill="${fill1}" stroke="${stroke1}" stroke-width="${strokeWidth}" stroke-linejoin="round"/>${furrowMark}`;
+    }
+
+    // 細胞膜が切れて2つの独立した細胞に分離完了！
+    return `
+      <circle cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="${r1.toFixed(1)}" fill="${fill1}" stroke="${stroke1}" stroke-width="${strokeWidth}"/>
+      <circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="${r2.toFixed(1)}" fill="${fill2}" stroke="${stroke2}" stroke-width="${strokeWidth}"/>`;
+}
+
 /** 2. 生殖細胞形成ラボ SVG（progress 0.0〜6.0 の滑らかな連続アニメーション） */
 export function renderGametogenesisSvg(state: GametogenesisState): string {
     const p = Math.max(0, Math.min(6, state.progress));
@@ -427,22 +529,27 @@ export function renderGametogenesisSvg(state: GametogenesisState): string {
             const tDiv = easeInOut((p - 0.5) / 0.5);
             const sep = lerp(0, 118, tDiv);
             const r = lerp(80, 62, tDiv);
+            const cellFill = tDiv > 0.78 ? '#DCFCE7' : '#E0F2FE';
+            const cellStroke = tDiv > 0.78 ? '#16A34A' : '#0284C7';
             cellsMarkup = `
+              ${renderDividingMembrane(380 - sep, 200, r, 380 + sep, 200, r, tDiv, cellFill, cellStroke, '#DCFCE7', '#16A34A', 3.2)}
               <g transform="translate(${(380 - sep).toFixed(1)}, 200)">
-                <circle cx="0" cy="0" r="${r.toFixed(1)}" fill="${tDiv > 0.45 ? '#DCFCE7' : '#E0F2FE'}" stroke="${tDiv > 0.45 ? '#16A34A' : '#0284C7'}" stroke-width="3"/>
                 ${renderMorphChromosome(-18, -6, 36, BLUE, 0, -8, true)}
                 ${renderMorphChromosome(18, -6, 36, RED, 0, 8, true)}
                 ${renderMorphChromosome(-10, 18, 22, BLUE, 0, 12, true)}
                 ${renderMorphChromosome(12, 18, 22, RED, 0, -12, true)}
               </g>
-              <g transform="translate(${(380 + sep).toFixed(1)}, 200)" opacity="${Math.min(1, 0.35 + tDiv * 0.8).toFixed(2)}">
-                <circle cx="0" cy="0" r="${r.toFixed(1)}" fill="#DCFCE7" stroke="#16A34A" stroke-width="3"/>
+              <g transform="translate(${(380 + sep).toFixed(1)}, 200)">
                 ${renderMorphChromosome(-18, -6, 36, BLUE, 0, -8, true)}
                 ${renderMorphChromosome(18, -6, 36, RED, 0, 8, true)}
                 ${renderMorphChromosome(-10, 18, 22, BLUE, 0, 12, true)}
                 ${renderMorphChromosome(12, 18, 22, RED, 0, -12, true)}
               </g>
-              <text x="380" y="314" text-anchor="middle" font-size="13" font-weight="800" fill="#166534">体細胞分裂で分配（半保存的複製した旧鎖＋新鎖を1組ずつ）→ ${label} (2n=4, 2C)</text>`;
+              <text x="380" y="314" text-anchor="middle" font-size="13" font-weight="800" fill="#166534">${
+                  tDiv < 0.78
+                      ? '体細胞分裂：中央がくびれて細胞膜が分かれていく…'
+                      : `細胞膜が切れて2個に分裂！ → ${label} (2n=4, 2C)`
+              }</text>`;
         }
     } else if (p < 2) {
         // 1 → 2：原細胞の1つが大きく成長し、減数分裂前のS期で半保存的複製が進行！
@@ -505,7 +612,7 @@ export function renderGametogenesisSvg(state: GametogenesisState): string {
           ${renderMorphChromosome(rSx, rSy, 26, colorOf(alleles.rightSmall), 1, 0)}
           <text x="380" y="324" text-anchor="middle" font-size="13" font-weight="800" fill="#0F172A">相同染色体が対合して二価染色体を形成（パターン${state.assortmentPattern + 1}）${isSperm ? '' : ' ※紡錘体が端へ移動'}</text>`;
     } else if (p < 4) {
-        // 3 → 4：減数第一分裂（相同染色体が左右に引っ張られて分離＋均等/不等分裂！）
+        // 3 → 4：減数第一分裂（1つの細胞がくびれて膜が切れ、均等/不等分裂！）
         const t = easeInOut(p - 3);
         const leftCx = isSperm ? lerp(380, 265, t) : lerp(380, 320, t);
         const rightCx = isSperm ? lerp(380, 495, t) : lerp(418, 492, t);
@@ -517,23 +624,26 @@ export function renderGametogenesisSvg(state: GametogenesisState): string {
         const rightStroke = isSperm ? '#0D9488' : '#64748B';
 
         cellsMarkup = `
+          ${renderDividingMembrane(leftCx, 198, leftR, rightCx, 198, rightR, t, leftFill, leftStroke, rightFill, rightStroke, 3.5)}
           <g transform="translate(${leftCx.toFixed(1)}, 198)">
-            <circle cx="0" cy="0" r="${leftR.toFixed(1)}" fill="${leftFill}" stroke="${leftStroke}" stroke-width="3.5"/>
             ${renderMorphChromosome(-14, -12, 40, colorOf(alleles.leftLarge), 1, 0)}
             ${renderMorphChromosome(16, 16, 26, colorOf(alleles.leftSmall), 1, 0)}
           </g>
           <g transform="translate(${rightCx.toFixed(1)}, 198)">
-            <circle cx="0" cy="0" r="${rightR.toFixed(1)}" fill="${rightFill}" stroke="${rightStroke}" stroke-width="3"/>
             ${renderMorphChromosome(isSperm ? -14 : -6, isSperm ? -12 : -4, isSperm ? 40 : 22, colorOf(alleles.rightLarge), 1, 0)}
             ${renderMorphChromosome(isSperm ? 16 : 7, isSperm ? 16 : 8, isSperm ? 26 : 14, colorOf(alleles.rightSmall), 1, 0)}
           </g>
           <text x="380" y="324" text-anchor="middle" font-size="13" font-weight="800" fill="#0F172A">${
-              isSperm
-                  ? '減数第一分裂：相同染色体が分離 → 二次精母細胞 ×2 (n=2, 2C)'
-                  : '減数第一分裂（不等分裂）：二次卵母細胞 ＋ 第一極体 (n=2, 2C)'
+              t < 0.78
+                  ? isSperm
+                      ? '減数第一分裂：相同染色体が離れ、細胞膜が中央でくびれていく…'
+                      : '減数第一分裂（不等分裂）：端が小さくくびれて第一極体がちぎれる…'
+                  : isSperm
+                    ? '減数第一分裂完了：細胞膜が切れて二次精母細胞 ×2 (n=2, 2C)'
+                    : '減数第一分裂完了：二次卵母細胞 ＋ 第一極体 (n=2, 2C)'
           }</text>`;
     } else if (p < 5) {
-        // 4 → 5：減数第二分裂（染色分体がパカッと開いて分離し、4細胞へ！）
+        // 4 → 5：減数第二分裂（2個の細胞がそれぞれくびれて膜が切れ、4細胞へ！）
         const t = easeInOut(p - 4);
         const spread = 1 - t;
         if (isSperm) {
@@ -544,6 +654,8 @@ export function renderGametogenesisSvg(state: GametogenesisState): string {
             const r = lerp(68, 52, t);
             const xs = [c1x, c2x, c3x, c4x];
             cellsMarkup =
+                renderDividingMembrane(c1x, 198, r, c2x, 198, r, t, '#E0F2FE', '#0284C7', '#E0F2FE', '#0284C7', 3) +
+                renderDividingMembrane(c3x, 198, r, c4x, 198, r, t, '#E0F2FE', '#0284C7', '#E0F2FE', '#0284C7', 3) +
                 xs
                     .map((x, idx) => {
                         const isLeft = idx < 2;
@@ -551,44 +663,45 @@ export function renderGametogenesisSvg(state: GametogenesisState): string {
                         const cS = colorOf(isLeft ? alleles.leftSmall : alleles.rightSmall);
                         return `
                           <g transform="translate(${x.toFixed(1)}, 198)">
-                            <circle cx="0" cy="0" r="${r.toFixed(1)}" fill="#E0F2FE" stroke="#0284C7" stroke-width="3"/>
                             ${renderMorphChromosome(-10, -8, 34, cL, spread, -6)}
                             ${renderMorphChromosome(12, 12, 22, cS, spread, 8)}
                           </g>`;
                     })
                     .join('') +
-                `<text x="380" y="310" text-anchor="middle" font-size="13" font-weight="800" fill="#0369A1">減数第二分裂：染色分体が分離 → 精細胞 ×4 (n=2, C)</text>`;
+                `<text x="380" y="310" text-anchor="middle" font-size="13" font-weight="800" fill="#0369A1">${
+                    t < 0.78
+                        ? '減数第二分裂：それぞれがくびれて細胞膜が分かれていく…'
+                        : '減数第二分裂完了：細胞膜が切れて精細胞 ×4 (n=2, C)'
+                }</text>`;
         } else {
             const eggX = lerp(320, 290, t);
-            const pb2X = lerp(320, 470, t);
-            const pb2Y = lerp(198, 145, t);
+            const pb2X = lerp(360, 470, t);
+            const pb2Y = lerp(180, 145, t);
             const pb3X = lerp(492, 470, t);
             const pb3Y = lerp(198, 205, t);
             const pb4X = lerp(492, 470, t);
             const pb4Y = lerp(198, 260, t);
             cellsMarkup = `
+              ${renderDividingMembrane(eggX, 198, 92, pb2X, pb2Y, lerp(30, 24, t), t, '#FEF3C7', '#D97706', '#F1F5F9', '#64748B', 3.2)}
+              ${renderDividingMembrane(pb3X, pb3Y, lerp(28, 22, t), pb4X, pb4Y, lerp(28, 22, t), t, '#F1F5F9', '#64748B', '#F1F5F9', '#64748B', 2.2)}
               <g transform="translate(${eggX.toFixed(1)}, 198)">
-                <circle cx="0" cy="0" r="92" fill="#FEF3C7" stroke="#D97706" stroke-width="3.5"/>
                 ${renderMorphChromosome(-14, -10, 40, colorOf(alleles.leftLarge), spread, -8)}
                 ${renderMorphChromosome(16, 16, 26, colorOf(alleles.leftSmall), spread, 8)}
               </g>
               <g transform="translate(${pb2X.toFixed(1)}, ${pb2Y.toFixed(1)})">
-                <circle cx="0" cy="0" r="${lerp(30, 24, t).toFixed(1)}" fill="#F1F5F9" stroke="#64748B" stroke-width="2"/>
                 ${renderMorphChromosome(-5, -3, 16, colorOf(alleles.leftLarge), spread, 0)}
                 ${renderMorphChromosome(6, 5, 11, colorOf(alleles.leftSmall), spread, 0)}
               </g>
               <g transform="translate(${pb3X.toFixed(1)}, ${pb3Y.toFixed(1)})">
-                <circle cx="0" cy="0" r="${lerp(30, 22, t).toFixed(1)}" fill="#F1F5F9" stroke="#64748B" stroke-width="2"/>
                 ${renderMorphChromosome(-5, -3, 15, colorOf(alleles.rightLarge), spread, 0)}
                 ${renderMorphChromosome(6, 5, 10, colorOf(alleles.rightSmall), spread, 0)}
               </g>
               <g transform="translate(${pb4X.toFixed(1)}, ${pb4Y.toFixed(1)})">
-                <circle cx="0" cy="0" r="${lerp(30, 22, t).toFixed(1)}" fill="#F1F5F9" stroke="#64748B" stroke-width="2"/>
                 ${renderMorphChromosome(-5, -3, 15, colorOf(alleles.rightLarge), spread, 0)}
                 ${renderMorphChromosome(6, 5, 10, colorOf(alleles.rightSmall), spread, 0)}
               </g>
               <text x="512" y="206" font-size="12" font-weight="700" fill="#475569">極体 ×3 (n, C)</text>
-              <text x="380" y="324" text-anchor="middle" font-size="13" font-weight="800" fill="#92400E">減数第二分裂：卵細胞 ×1 ＋ 極体 ×3 (n=2, C)</text>`;
+              <text x="380" y="324" text-anchor="middle" font-size="13" font-weight="800" fill="#92400E">減数第二分裂：くびれて卵細胞 ×1 ＋ 極体 ×3 (n=2, C)</text>`;
         }
     } else {
         // 5 → 6：分化・完成（精子は頭部が細くなりべん毛がスルスル伸長／卵は成熟し極体が退化！）
