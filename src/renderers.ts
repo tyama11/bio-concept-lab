@@ -563,8 +563,12 @@ export function renderGametogenesisSvg(state: GametogenesisState): string {
         cellsMarkup = `
           ${
               ghostOp > 0.02
-                  ? `<g transform="translate(${(262 - t * 40).toFixed(1)}, 200)" opacity="${ghostOp.toFixed(2)}">
+                  ? `<g transform="translate(${(262 - t * 44).toFixed(1)}, 200)" opacity="${ghostOp.toFixed(2)}">
                        <circle cx="0" cy="0" r="62" fill="#DCFCE7" stroke="#16A34A" stroke-width="3"/>
+                       ${renderMorphChromosome(-18, -6, 36, BLUE, 0, -8, true)}
+                       ${renderMorphChromosome(18, -6, 36, RED, 0, 8, true)}
+                       ${renderMorphChromosome(-10, 18, 22, BLUE, 0, 12, true)}
+                       ${renderMorphChromosome(12, 18, 22, RED, 0, -12, true)}
                      </g>`
                   : ''
           }
@@ -739,8 +743,8 @@ export function renderGametogenesisSvg(state: GametogenesisState): string {
                     .join('') +
                 `<text x="380" y="324" text-anchor="middle" font-size="13.5" font-weight="800" fill="#0369A1">分化・完成：べん毛が伸びて運動性の高い精子 ×4個 (n=2, C)</text>`;
         } else {
-            const pbOp = lerp(1, 0.28, t);
-            const pbR = lerp(22, 14, t);
+            const pbOp = lerp(1, 0.2, t);
+            const pbScale = lerp(1, 0.68, t);
             cellsMarkup = `
               <g transform="translate(290, 198)">
                 <circle cx="0" cy="0" r="${lerp(92, 96, t).toFixed(1)}" fill="${t > 0.5 ? '#FEF08A' : '#FEF3C7'}" stroke="#CA8A04" stroke-width="4"/>
@@ -749,9 +753,21 @@ export function renderGametogenesisSvg(state: GametogenesisState): string {
                 ${renderMorphChromosome(16, 16, 26, colorOf(alleles.leftSmall), 0, 8)}
               </g>
               <g opacity="${pbOp.toFixed(2)}">
-                <circle cx="475" cy="148" r="${pbR.toFixed(1)}" fill="#E2E8F0" stroke="#64748B" stroke-width="2" stroke-dasharray="4 3"/>
-                <circle cx="475" cy="202" r="${pbR.toFixed(1)}" fill="#E2E8F0" stroke="#64748B" stroke-width="2" stroke-dasharray="4 3"/>
-                <circle cx="475" cy="256" r="${pbR.toFixed(1)}" fill="#E2E8F0" stroke="#64748B" stroke-width="2" stroke-dasharray="4 3"/>
+                <g transform="translate(470, 145) scale(${pbScale.toFixed(2)})">
+                  <circle cx="0" cy="0" r="24" fill="#E2E8F0" stroke="#64748B" stroke-width="2" stroke-dasharray="4 3"/>
+                  ${renderMorphChromosome(-5, -3, 16, colorOf(alleles.leftLarge), 0, 0)}
+                  ${renderMorphChromosome(6, 5, 11, colorOf(alleles.leftSmall), 0, 0)}
+                </g>
+                <g transform="translate(470, 205) scale(${pbScale.toFixed(2)})">
+                  <circle cx="0" cy="0" r="22" fill="#E2E8F0" stroke="#64748B" stroke-width="2" stroke-dasharray="4 3"/>
+                  ${renderMorphChromosome(-5, -3, 15, colorOf(alleles.rightLarge), 0, 0)}
+                  ${renderMorphChromosome(6, 5, 10, colorOf(alleles.rightSmall), 0, 0)}
+                </g>
+                <g transform="translate(470, 260) scale(${pbScale.toFixed(2)})">
+                  <circle cx="0" cy="0" r="22" fill="#E2E8F0" stroke="#64748B" stroke-width="2" stroke-dasharray="4 3"/>
+                  ${renderMorphChromosome(-5, -3, 15, colorOf(alleles.rightLarge), 0, 0)}
+                  ${renderMorphChromosome(6, 5, 10, colorOf(alleles.rightSmall), 0, 0)}
+                </g>
                 <text x="506" y="206" font-size="13" font-weight="800" fill="#475569">3個の極体は退化・消失</text>
               </g>
               <text x="380" y="324" text-anchor="middle" font-size="13.5" font-weight="800" fill="#854D0E">成熟した卵 ×1個 (n=2, C) — 栄養を1個に集中！</text>`;
