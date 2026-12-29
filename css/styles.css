@@ -64,7 +64,7 @@ body {
 .lab-tabs {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   overflow-x: auto;
 }
 
@@ -72,14 +72,14 @@ body {
   border: 1.5px solid var(--md-outline);
   background: var(--md-surface);
   color: var(--text-main);
-  padding: 7px 14px;
+  padding: 6px 11px;
   border-radius: 14px;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   white-space: nowrap;
   transition: border-radius 240ms var(--m3-spring-spatial), background 180ms ease, transform 180ms var(--m3-spring-fast);
 }
@@ -120,6 +120,25 @@ body {
   grid-template-columns: minmax(0, 1fr) clamp(330px, 34vw, 430px);
   gap: 16px;
   align-items: stretch;
+}
+
+.workspace[hidden],
+.embed-stage[hidden] {
+  display: none !important;
+}
+
+/* 統合ラボ（iframe全画面表示） */
+.embed-stage {
+  height: calc(100vh - var(--header-h));
+  width: 100%;
+  background: #ffffff;
+}
+
+.embed-frame {
+  width: 100%;
+  height: 100%;
+  border: none;
+  display: block;
 }
 
 /* 左側：ビジュアルステージ */
@@ -525,7 +544,7 @@ body {
 }
 
 /* 狭い画面・タブレット対応（ヘッダーのタブがクリップされないように折り返し） */
-@media (max-width: 960px) {
+@media (max-width: 1120px) {
   .app-header {
     height: auto;
     min-height: var(--header-h);
@@ -543,8 +562,11 @@ body {
   .lab-tab {
     flex: 1 1 auto;
     justify-content: center;
-    padding: 6px 10px;
-    font-size: 12.5px;
+    padding: 5px 9px;
+    font-size: 12px;
+  }
+  .embed-stage {
+    height: calc(100vh - 96px);
   }
 }
 

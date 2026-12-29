@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>うごかす高校生物ラボ｜転写調節・生殖細胞形成・DNA複製・活動電位</title>
-  <link rel="stylesheet" href="css/styles.css?v=20261227-3">
+  <title>うごかす高校生物ラボ｜高校生物インタラクティブ実験・シミュレーター集（全6ラボ）</title>
+  <link rel="stylesheet" href="css/styles.css?v=20261229-1">
 </head>
 <body>
   <header class="app-header">
@@ -13,7 +13,7 @@
     <button type="button" id="sound-toggle" class="sound-btn" aria-pressed="true">🔊 音ON</button>
   </header>
 
-  <main class="workspace">
+  <main id="workspace-main" class="workspace">
     <section class="stage-column" aria-live="polite">
       <div class="stage-heading">
         <h1 id="lab-title">真核生物の転写調節ラボ</h1>
@@ -25,6 +25,10 @@
     <aside id="control-panel" class="control-panel" aria-label="シミュレーター操作パネル"></aside>
   </main>
 
-  <script type="module" src="js/app.js?v=20261227-3"></script>
+  <section id="embed-stage" class="embed-stage" hidden aria-label="統合シミュレーター表示エリア">
+    <iframe id="embed-frame" class="embed-frame" title="統合生物シミュレーター"></iframe>
+  </section>
+
+  <script type="module" src="js/app.js?v=20261229-1"></script>
 </body>
 </html>

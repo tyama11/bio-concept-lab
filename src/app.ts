@@ -38,6 +38,7 @@ import {
 } from './renderers.ts';
 
 let activeLab: LabId = 'transcription';
+let currentEmbedSrc = '';
 let trState: TranscriptionState = createInitialTranscriptionState();
 let gmState: GametogenesisState = createInitialGametogenesisState();
 let repState: ReplicationState = createInitialReplicationState();
@@ -252,6 +253,24 @@ function renderControlPanel(): void {
 
 function renderAll(): void {
     renderHeader();
+    const meta = LAB_META_LIST.find((m) => m.id === activeLab) ?? LAB_META_LIST[0]!;
+    const workspaceEl = byId<HTMLElement>('workspace-main');
+    const embedStageEl = byId<HTMLElement>('embed-stage');
+    const embedFrameEl = byId<HTMLIFrameElement>('embed-frame');
+
+    if (meta.embedSrc) {
+        workspaceEl.hidden = true;
+        embedStageEl.hidden = false;
+        embedFrameEl.title = meta.title;
+        if (currentEmbedSrc !== meta.embedSrc) {
+            currentEmbedSrc = meta.embedSrc;
+            embedFrameEl.src = meta.embedSrc;
+        }
+        return;
+    }
+
+    workspaceEl.hidden = false;
+    embedStageEl.hidden = true;
     renderStage();
     renderControlPanel();
 }

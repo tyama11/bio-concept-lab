@@ -1,0 +1,482 @@
+body {
+  font-family: 'Hiragino Maru Gothic ProN', 'BIZ UDPGothic', 'Yu Gothic', 'Meiryo', system-ui, -apple-system, sans-serif;
+  background-color: #f8fafc;
+  color: #1e293b;
+}
+
+@keyframes spinCentrifuge {
+  0% { transform: rotate(0deg) scale(1); }
+  25% { transform: rotate(360deg) scale(1.04); }
+  60% { transform: rotate(720deg) scale(1.04); }
+  100% { transform: rotate(1080deg) scale(1); }
+}
+.animate-centrifuge {
+  will-change: transform;
+  animation: spinCentrifuge 1.3s cubic-bezier(0.35, 0, 0.25, 1) infinite;
+}
+
+@keyframes floatParticle {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  33% { transform: translate3d(5px, -6px, 0) rotate(22deg); }
+  66% { transform: translate3d(-5px, 5px, 0) rotate(-22deg); }
+}
+.dna-particle-swirl {
+  will-change: transform;
+  animation: floatParticle 0.55s ease-in-out infinite;
+}
+
+.dna-strand-move {
+  transition:
+    top 1.15s cubic-bezier(0.22, 1, 0.36, 1),
+    left 1.15s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 1.15s ease;
+}
+
+@keyframes bandAppear {
+  0% { opacity: 0; transform: translateY(-50%) scaleX(0.6); }
+  100% { opacity: 1; transform: translateY(-50%) scaleX(1); }
+}
+.band-appear {
+  animation: bandAppear 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes pulseGlow {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.03); }
+}
+.next-action-glow {
+  will-change: transform;
+  animation: pulseGlow 1.4s ease-in-out infinite;
+  outline: 3px solid #facc15;
+  outline-offset: 2px;
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.35);
+}
+
+@keyframes scissorSnip {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(-18deg) scale(1.15); }
+}
+.scissor-snip-anim {
+  will-change: transform;
+  animation: scissorSnip 0.45s ease-in-out infinite;
+  display: inline-block;
+}
+
+@keyframes growStrandFromTop {
+  0% { transform: scaleY(0); opacity: 0; }
+  100% { transform: scaleY(1); opacity: 1; }
+}
+.animate-grow-top {
+  transform-origin: top center;
+  animation: growStrandFromTop 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.gesture-zone {
+  touch-action: none;
+  user-select: none;
+}
+
+.dna-fly-clone {
+  position: fixed;
+  z-index: 60;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transform-origin: center center;
+}
+
+@keyframes tubeReceivePulse {
+  0% { opacity: 1; }
+  50% { opacity: 0.82; }
+  100% { opacity: 1; }
+}
+.tube-receive-pulse {
+  outline: 3px solid rgba(56, 189, 248, 0.85);
+  outline-offset: 2px;
+  animation: tubeReceivePulse 0.55s ease-out;
+}
+
+/* ルール画面：周りの材料（赤・青）からDNAが作られるアニメーション */
+@keyframes gatherInward {
+  0% {
+    transform: translate3d(var(--sx), var(--sy), 0) scale(1);
+    opacity: 0;
+  }
+  15% {
+    transform: translate3d(var(--sx), var(--sy), 0) scale(1);
+    opacity: 0.95;
+  }
+  58% {
+    transform: translate3d(var(--tx, 0px), var(--ty, 0px), 0) scale(0.55);
+    opacity: 0.9;
+  }
+  70% {
+    transform: translate3d(var(--tx, 0px), var(--ty, 0px), 0) scale(0.2);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(var(--sx), var(--sy), 0) scale(1);
+    opacity: 0;
+  }
+}
+.nutrient-particle {
+  will-change: transform, opacity;
+  animation: gatherInward 3.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes synthStrandLoop {
+  0%, 15% {
+    transform: scaleY(0);
+    opacity: 0.2;
+  }
+  62%, 86% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+  96%, 100% {
+    transform: scaleY(0);
+    opacity: 0;
+  }
+}
+.synth-strand-loop {
+  transform-origin: top center;
+  will-change: transform, opacity;
+  animation: synthStrandLoop 3.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes synthRungsLoop {
+  0%, 42% { opacity: 0; }
+  62%, 86% { opacity: 1; }
+  96%, 100% { opacity: 0; }
+}
+.synth-rungs-loop {
+  will-change: opacity;
+  animation: synthRungsLoop 3.8s ease-in-out infinite;
+}
+
+/* 複製時：周りの青い粒が青いDNA鎖へ吸収されるアニメーション */
+@keyframes absorbBlueOnce {
+  0% {
+    transform: translate3d(var(--sx), var(--sy), 0) scale(1);
+    opacity: 0.95;
+  }
+  75% {
+    transform: translate3d(var(--tx, 0px), var(--ty, 0px), 0) scale(0.45);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(var(--tx, 0px), var(--ty, 0px), 0) scale(0.1);
+    opacity: 0;
+  }
+}
+.blue-absorb-once {
+  will-change: transform, opacity;
+  animation: absorbBlueOnce 0.55s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.blue-ambient-dot {
+  will-change: transform, opacity;
+  transform: translate3d(var(--sx), var(--sy), 0);
+  opacity: 0;
+}
+
+/* 培地全体に常に漂う極小の材料粒（複製前〜完了後まで常時表示） */
+@keyframes ambientDrift {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(var(--dx, 4px), var(--dy, -4px), 0); }
+}
+.medium-speck {
+  will-change: transform;
+  animation: ambientDrift var(--dur, 4.5s) ease-in-out infinite;
+}
+
+@keyframes compareReceivePop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.14); }
+  100% { transform: scale(1); }
+}
+.compare-receive-pop {
+  animation: compareReceivePop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* =========================================================================
+   Chromebook (1366x768 / 実効ビューポート約 1366x600) を含むフレキシブル高さ対応
+   ========================================================================= */
+.tube-height {
+  height: clamp(164px, 31vh, 240px);
+}
+
+.modal-tube-height {
+  height: clamp(132px, 24vh, 176px);
+}
+
+.mini-tube-height {
+  height: clamp(84px, 15vh, 112px);
+}
+
+.dna-strand-h {
+  height: clamp(72px, 13.5vh, 96px);
+}
+
+.dna-rungs-h {
+  height: clamp(58px, 11vh, 80px);
+}
+
+.synth-stage-h {
+  height: clamp(108px, 20vh, 144px);
+}
+
+@media (max-height: 700px) {
+  .compact-header {
+    padding-top: 0.375rem;
+    padding-bottom: 0.375rem;
+  }
+  .compact-header-sub {
+    display: none !important;
+  }
+  .compact-main {
+    padding: 0.5rem 0.75rem;
+    gap: 0.625rem;
+  }
+  .compact-panel {
+    padding: 0.75rem;
+    gap: 0.5rem;
+  }
+  .compact-modal-card {
+    padding: 0.875rem 1.125rem;
+  }
+  .compact-modal-body {
+    margin-bottom: 0.625rem;
+  }
+  .compact-dna-card {
+    padding: 0.5rem;
+    gap: 0.35rem;
+  }
+}
+
+/* =========================================================================
+   Material 3 Expressive テーマ（ロジック変更なし）
+   - トーナル・サーフェス / 特大角丸 / フルピルボタン / スプリング・モーション
+   ========================================================================= */
+:root {
+  --md-sys-color-surface: #fdf7ff;
+  --md-sys-color-surface-container-low: #f7f2fa;
+  --md-sys-color-surface-container: #f2ecf6;
+  --md-sys-color-surface-container-high: #ece6f0;
+  --md-sys-color-primary: #583de8;
+  --md-sys-color-primary-container: #e4dfff;
+  --md-sys-color-on-primary-container: #170065;
+  --md-sys-color-outline-variant: #cac4d0;
+  --md-sys-color-on-surface: #1d1b20;
+  --md-sys-motion-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+body {
+  font-family: 'Hiragino Maru Gothic ProN', 'BIZ UDPGothic', 'Yu Gothic', 'Meiryo', system-ui, sans-serif;
+  color: var(--md-sys-color-on-surface);
+  background-color: var(--md-sys-color-surface);
+  background-image:
+    radial-gradient(at 8% 10%, rgba(228, 223, 255, 0.85) 0px, transparent 45%),
+    radial-gradient(at 92% 14%, rgba(255, 216, 228, 0.6) 0px, transparent 42%),
+    radial-gradient(at 80% 90%, rgba(158, 242, 228, 0.5) 0px, transparent 45%);
+  background-attachment: fixed;
+}
+
+/* トップアプリバー */
+header.compact-header {
+  background: var(--md-sys-color-surface-container-low);
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  box-shadow: 0 1px 3px rgba(29, 27, 32, 0.08);
+}
+
+/* 特大サーフェスコンテナ */
+section.compact-panel {
+  background: var(--md-sys-color-surface-container-low);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 28px;
+  box-shadow: 0 1px 2px rgba(29, 27, 32, 0.08), 0 4px 12px rgba(29, 27, 32, 0.06);
+}
+
+.compact-modal-card {
+  background: var(--md-sys-color-surface-container-high);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 28px;
+  box-shadow: 0 8px 28px rgba(29, 27, 32, 0.22);
+}
+
+/* DNA組み立てトレイ */
+section.compact-panel > div.bg-sky-50\/50 {
+  background: #e8f4ff;
+  border: 2px dashed #8fc7f2;
+  border-radius: 24px;
+}
+
+/* DNAの枠：背面の青いトレイ（と漂う粒）を透過させる */
+.compact-dna-card {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.75);
+  border-radius: 20px;
+  box-shadow: none;
+}
+
+.compact-dna-card.border-emerald-300 {
+  background: rgba(16, 185, 129, 0.08) !important;
+  border: 1.5px solid rgba(52, 211, 153, 0.85);
+}
+
+/* 仮説タブ：トーナル・セグメントカード */
+[role="tab"] {
+  background: var(--md-sys-color-surface-container);
+  border: 2px solid transparent;
+  border-radius: 20px;
+  transition: transform 0.35s var(--md-sys-motion-spring), background 0.2s ease, border-color 0.2s ease;
+}
+
+[role="tab"]:hover {
+  background: var(--md-sys-color-surface-container-high);
+  transform: translateY(-2px) scale(1.02);
+}
+
+[role="tab"][aria-selected="true"] {
+  background: var(--md-sys-color-primary-container);
+  border-color: var(--md-sys-color-primary);
+  transform: scale(1.03);
+}
+
+#hypo-btn-conservative[aria-selected="true"] {
+  background: #ffdea8;
+  border-color: #b27a00;
+}
+
+#hypo-btn-semiconservative[aria-selected="true"] {
+  background: #b6f2d6;
+  border-color: #00875a;
+}
+
+#hypo-btn-dispersive[aria-selected="true"] {
+  background: #f2daff;
+  border-color: #8e3fc0;
+}
+
+/* 世代ステップバー */
+section.compact-panel .bg-slate-50.border.border-slate-200.rounded-2xl {
+  background: var(--md-sys-color-surface-container);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 9999px;
+}
+
+/* ボタン：フルピル＋スプリング */
+button:not([role="tab"]):not([aria-label="閉じる"]) {
+  position: relative;
+  border: none;
+  border-radius: 9999px !important;
+  box-shadow: 0 1px 3px rgba(29, 27, 32, 0.2);
+  transition: transform 0.35s var(--md-sys-motion-spring), box-shadow 0.2s ease, background 0.2s ease;
+}
+
+button:not(:disabled):not([role="tab"]):not([aria-label="閉じる"]):hover {
+  transform: translateY(-2px) scale(1.04);
+  box-shadow: 0 4px 12px rgba(29, 27, 32, 0.25);
+}
+
+button:not(:disabled):not([role="tab"]):not([aria-label="閉じる"]):active {
+  transform: scale(0.94);
+}
+
+button.bg-rose-500:not(:disabled) {
+  background: #b3261e;
+}
+
+button.bg-amber-500:not(:disabled) {
+  background: #8d5a00;
+}
+
+button.bg-emerald-500:not(:disabled) {
+  background: #006a60;
+}
+
+button.bg-sky-500:not(:disabled) {
+  background: #00639b;
+}
+
+button.bg-indigo-600:not(:disabled) {
+  background: var(--md-sys-color-primary);
+}
+
+/* ヘッダー・サブボタン：トーナルピル */
+header button,
+button.bg-slate-200:not(:disabled) {
+  background: var(--md-sys-color-surface-container-high);
+  box-shadow: none;
+}
+
+header #open-compare-btn {
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+}
+
+header button[data-action="open-rules"] {
+  background: #ffdea8;
+}
+
+button:disabled {
+  background: rgba(29, 27, 32, 0.12) !important;
+  box-shadow: none;
+}
+
+/* バッジ */
+#centrifuge-status,
+.compact-dna-card .rounded-full[class*="px-"],
+header .rounded-full[class*="px-"],
+#rules-modal .rounded-full[class*="px-"] {
+  border: none;
+}
+
+/* DNA鎖 */
+.dna-strand-h.bg-rose-500,
+.dna-strand-h .bg-rose-500,
+#gen0-dna-visual .bg-rose-500 {
+  box-shadow: 0 2px 6px rgba(244, 63, 94, 0.4);
+}
+
+.dna-strand-h.bg-sky-500,
+.dna-strand-h .bg-sky-500 {
+  box-shadow: 0 2px 6px rgba(14, 165, 233, 0.4);
+}
+
+/* 遠心分離機チャンバー：インバース・サーフェス */
+section.compact-panel .bg-slate-900.rounded-2xl,
+#rules-modal .bg-slate-900.rounded-3xl {
+  background: #322f35;
+  border: 1px solid #4a4458;
+  border-radius: 24px;
+}
+
+[id^="tube-wrapper-"],
+#modal-tube-wrapper {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.12) 0%, rgba(29, 27, 32, 0.7) 28%, rgba(20, 18, 24, 0.8) 82%, rgba(255, 255, 255, 0.08) 100%);
+  border: 1.5px solid rgba(230, 224, 233, 0.45);
+}
+
+#observation-box {
+  background: rgba(255, 255, 255, 0.1);
+  border: none;
+  border-radius: 9999px;
+}
+
+.synth-stage-h {
+  background: var(--md-sys-color-surface-container) !important;
+  border: 1px solid var(--md-sys-color-outline-variant) !important;
+}
+
+#rules-modal .rounded-2xl:not(.bg-slate-900),
+#rules-modal .rounded-3xl:not(.bg-slate-900),
+#compare-modal .rounded-2xl:not(.bg-slate-900) {
+  border-color: var(--md-sys-color-outline-variant);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button,
+  [role="tab"] {
+    transition-duration: 0.01ms !important;
+  }
+}

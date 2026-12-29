@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { LAB_META_LIST } from '../src/types.ts';
 
 import {
     applyCellPreset,
@@ -217,4 +219,13 @@ test('DOM ID整合性＆キャッシュバスティング(?v=)一致テスト', 
     const jsVer = html.match(/src="js\/app\.js\?v=([^"]+)"/)?.[1];
     assert.ok(cssVer && jsVer, 'CSS と JS にキャッシュバスティング ?v= が付与されていること');
     assert.equal(cssVer, jsVer, 'CSS と JS の ?v= バージョンが一致すること');
+});
+
+test('統合ラボ（細胞周期と染色体・メセルソンとスタール）のエントリHTMLが存在すること', () => {
+    const embeddedLabs = LAB_META_LIST.filter((lab) => lab.embedSrc);
+    assert.equal(embeddedLabs.length, 2);
+    for (const lab of embeddedLabs) {
+        const fullPath = join(rootDir, lab.embedSrc!);
+        assert.ok(existsSync(fullPath), `${lab.embedSrc} がリポジトリ内に存在しません`);
+    }
 });
