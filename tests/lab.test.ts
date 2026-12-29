@@ -176,6 +176,7 @@ test('高校生物範囲ガード：大学レベル・範囲外用語が画面�
         'src/gametogenesis-model.ts',
         'src/replication-model.ts',
         'src/action-potential-model.ts',
+        'src/story-data.ts',
         'src/renderers.ts',
         'src/app.ts',
     ];

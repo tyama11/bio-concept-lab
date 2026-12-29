@@ -2,6 +2,11 @@ import { byId } from './dom.js';
 import { SOUND } from './sound.js';
 import { LAB_META_LIST,            } from './types.js';
 import {
+    createInitialProgressMap,
+    LAB_STORIES,
+                  
+} from './story-data.js';
+import {
     applyCellPreset,
     CELL_PRESETS,
     createInitialTranscriptionState,
@@ -43,8 +48,117 @@ let trState                     = createInitialTranscriptionState();
 let gmState                     = createInitialGametogenesisState();
 let repState                   = createInitialReplicationState();
 let apState                       = createInitialActionPotentialState();
+const progressMap = createInitialProgressMap();
+let activeModalMode                               = 'none';
 
 let lastFrameMs = 0;
+
+function isStoryLab(id       )                          {
+    return id === 'transcription' || id === 'gametogenesis' || id === 'replication' || id === 'action-potential';
+}
+
+/** 現在の操作状態から探究ミッション達成を自動判定し、全3達成時にまとめモーダルを案内 */
+function evaluateMissions(labId                   )          {
+    const rec = progressMap[labId];
+    const prevCount = rec.completedMissions.size;
+
+    if (labId === 'transcription') {
+        const ev = evaluateTranscription(trState);
+        if (!trState.hasGTF && trState.hasPolII) rec.completedMissions.add('tr-m1');
+        if (ev.loopEffective && ev.ratePercent === 100) rec.completedMissions.add('tr-m2');
+        if (trState.whatIfNoRegulator && ev.polBound) rec.completedMissions.add('tr-m3');
+    } else if (labId === 'gametogenesis') {
+        if (gmState.stageIndex >= 4 && gmState.whatIf === 'none') rec.completedMissions.add('gm-m1');
+        if (gmState.mode === 'egg' && gmState.stageIndex >= 5 && gmState.whatIf === 'none') rec.completedMissions.add('gm-m2');
+        if (gmState.whatIf !== 'none') rec.completedMissions.add('gm-m3');
+    } else if (labId === 'replication') {
+        if (repState.progress >= 60 && !repState.whatIfBidirectional) rec.completedMissions.add('rep-m1');
+        if (repState.progress >= 90 && !repState.whatIfBidirectional) rec.completedMissions.add('rep-m2');
+        if (repState.whatIfBidirectional) rec.completedMissions.add('rep-m3');
+    } else if (labId === 'action-potential') {
+        if (rec.apTestedBelowThreshold && rec.apTestedAboveThreshold) rec.completedMissions.add('ap-m1');
+        if (apState.nerveType === 'myelinated') rec.completedMissions.add('ap-m2');
+        if (apState.whatIfNoRefractory) rec.completedMissions.add('ap-m3');
+    }
+
+    return prevCount < 3 && rec.completedMissions.size === 3;
+}
+
+function openStoryModal(mode                     )       {
+    if (!isStoryLab(activeLab)) return;
+    activeModalMode = mode;
+    const story = LAB_STORIES[activeLab];
+    const rec = progressMap[activeLab];
+    if (mode === 'intro') rec.seenIntro = true;
+
+    const backdrop = byId                ('story-modal-backdrop');
+    const card = byId                ('story-modal-card');
+    backdrop.hidden = false;
+
+    const missionsHtml = story.missions
+        .map((m) => {
+            const done = rec.completedMissions.has(m.id);
+            return `<li class="mission-item ${done ? 'done' : ''}"><span>${done ? '✅' : '⬜'}</span><span>${m.label}</span></li>`;
+        })
+        .join('');
+
+    if (mode === 'intro') {
+        card.innerHTML = `
+          <div class="modal-header">
+            <span class="modal-badge">${story.badge}</span>
+            <button type="button" class="modal-close" data-modal-action="close" aria-label="閉じる">✕</button>
+          </div>
+          <h2 id="story-modal-title" class="modal-title">🎯 今日の問い：${story.question}</h2>
+          <p class="modal-lead">${story.purpose}</p>
+          <div class="modal-box">
+            <div class="modal-box-title">🔬 このラボで確かめる3つのミッション（${rec.completedMissions.size} / 3 達成）</div>
+            <ul class="mission-list">${missionsHtml}</ul>
+            <p class="modal-howto">💡 ${story.howToStart}</p>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="primary-btn" data-modal-action="close">🔬 実験をはじめる</button>
+            <button type="button" class="secondary-btn" data-modal-action="switch-summary">📝 まとめを先に見る</button>
+          </div>`;
+    } else {
+        const allDone = rec.completedMissions.size === 3;
+        const takeawaysHtml = story.takeaways
+            .map((t, i) => `<li><span class="takeaway-num">${i + 1}</span><span>${t}</span></li>`)
+            .join('');
+        card.innerHTML = `
+          <div class="modal-header">
+            <span class="modal-badge ${allDone ? 'done' : ''}">${allDone ? '🎉 全3ミッション達成！' : `${story.badge}・まとめ`}</span>
+            <button type="button" class="modal-close" data-modal-action="close" aria-label="閉じる">✕</button>
+          </div>
+          <h2 id="story-modal-title" class="modal-title">📝 ${story.summaryTitle}</h2>
+          <div class="modal-question-recap"><strong>最初の問い：</strong>${story.question}</div>
+          <div class="modal-box summary-box">
+            <div class="modal-box-title">✅ 実験からわかった3つのポイント</div>
+            <ol class="takeaway-list">${takeawaysHtml}</ol>
+          </div>
+          <div class="modal-why-box">
+            <div class="modal-box-title">💡 なぜ実際の生物はこの仕組みなの？</div>
+            <p>${story.whyBiologyWorksThisWay}</p>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="secondary-btn" data-modal-action="close">実験画面に戻る</button>
+            <button type="button" class="primary-btn" data-modal-action="next-lab" data-next-lab="${story.nextLabId}">${story.nextLabLabel} →</button>
+          </div>`;
+    }
+}
+
+function closeStoryModal()       {
+    activeModalMode = 'none';
+    byId                ('story-modal-backdrop').hidden = true;
+}
+
+function updateStoryToolbar()       {
+    if (!isStoryLab(activeLab)) return;
+    const rec = progressMap[activeLab];
+    const count = rec.completedMissions.size;
+    const summaryBtn = byId                   ('open-summary-btn');
+    summaryBtn.textContent = count === 3 ? '🎉 まとめを見る (3/3)' : `📝 まとめ (${count}/3)`;
+    summaryBtn.classList.toggle('all-done', count === 3);
+}
 
 function stopAllAnimations()       {
     trState.isPlaying = false;
@@ -273,6 +387,14 @@ function renderAll()       {
     embedStageEl.hidden = true;
     renderStage();
     renderControlPanel();
+    if (isStoryLab(activeLab)) {
+        const justFinishedAll = evaluateMissions(activeLab);
+        updateStoryToolbar();
+        if (justFinishedAll && activeModalMode === 'none') {
+            SOUND.playSpark();
+            openStoryModal('summary');
+        }
+    }
 }
 
 function handlePanelClick(event            )       {
@@ -381,8 +503,13 @@ function handlePanelClick(event            )       {
         apState.timeMs = 0.2;
         apState.isPlaying = true;
         apState.hasTriggered = true;
-        if (apState.stimulusStrength >= THRESHOLD_STIMULUS) SOUND.playSpark();
-        else SOUND.playBlocked();
+        if (apState.stimulusStrength >= THRESHOLD_STIMULUS) {
+            progressMap['action-potential'].apTestedAboveThreshold = true;
+            SOUND.playSpark();
+        } else {
+            progressMap['action-potential'].apTestedBelowThreshold = true;
+            SOUND.playBlocked();
+        }
     } else if (action === 'ap-play') {
         apState.isPlaying = !apState.isPlaying;
         if (apState.isPlaying && apState.timeMs >= MAX_TIME_MS) apState.timeMs = 0;
@@ -425,6 +552,12 @@ function handlePanelInput(event       )       {
         const bodyEl = document.querySelector('#control-panel .info-body');
         if (titleEl) titleEl.textContent = snap.phaseTitle;
         if (bodyEl) bodyEl.textContent = snap.explanation;
+        const justFinished = evaluateMissions('replication');
+        updateStoryToolbar();
+        if (justFinished && activeModalMode === 'none') {
+            SOUND.playSpark();
+            openStoryModal('summary');
+        }
     } else if (input.id === 'ap-stim-slider') {
         apState.stimulusStrength = Number(input.value);
         renderAll();
@@ -493,6 +626,18 @@ function tick(nowMs        )       {
     window.requestAnimationFrame(tick);
 }
 
+function switchLab(nextLab       )       {
+    if (nextLab === activeLab) return;
+    stopAllAnimations();
+    closeStoryModal();
+    activeLab = nextLab;
+    SOUND.playClick();
+    renderAll();
+    if (isStoryLab(activeLab) && !progressMap[activeLab].seenIntro) {
+        openStoryModal('intro');
+    }
+}
+
 function init()       {
     const tabContainer = byId                ('lab-tabs');
     tabContainer.innerHTML = LAB_META_LIST.map(
@@ -507,11 +652,7 @@ function init()       {
         const btn = (e.target                      )?.closest                   ('.lab-tab');
         if (!btn) return;
         const nextLab = btn.dataset.lab                     ;
-        if (!nextLab || nextLab === activeLab) return;
-        stopAllAnimations();
-        activeLab = nextLab;
-        SOUND.playClick();
-        renderAll();
+        if (nextLab) switchLab(nextLab);
     });
 
     const muteBtn = byId                   ('sound-toggle');
@@ -522,11 +663,49 @@ function init()       {
         if (!muted) SOUND.playClick();
     });
 
+    byId                   ('open-intro-btn').addEventListener('click', () => {
+        SOUND.playClick();
+        openStoryModal('intro');
+    });
+
+    byId                   ('open-summary-btn').addEventListener('click', () => {
+        SOUND.playClick();
+        openStoryModal('summary');
+    });
+
+    const backdrop = byId                ('story-modal-backdrop');
+    backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) {
+            closeStoryModal();
+            return;
+        }
+        const btn = (e.target                      )?.closest                   ('[data-modal-action]');
+        if (!btn) return;
+        const modalAction = btn.dataset.modalAction;
+        if (modalAction === 'close') {
+            SOUND.playClick();
+            closeStoryModal();
+        } else if (modalAction === 'switch-summary') {
+            SOUND.playClick();
+            openStoryModal('summary');
+        } else if (modalAction === 'next-lab') {
+            const nextLab = btn.dataset.nextLab                     ;
+            if (nextLab) switchLab(nextLab);
+        }
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && activeModalMode !== 'none') {
+            closeStoryModal();
+        }
+    });
+
     const panel = byId                ('control-panel');
     panel.addEventListener('click', handlePanelClick);
     panel.addEventListener('input', handlePanelInput);
 
     renderAll();
+    openStoryModal('intro');
     window.requestAnimationFrame(tick);
 }
 

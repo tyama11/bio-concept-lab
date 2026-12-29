@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>うごかす高校生物ラボ｜高校生物インタラクティブ実験・シミュレーター集（全6ラボ）</title>
-  <link rel="stylesheet" href="css/styles.css?v=20261229-1">
+  <link rel="stylesheet" href="css/styles.css?v=20261229-2">
 </head>
 <body>
   <header class="app-header">
@@ -16,8 +16,14 @@
   <main id="workspace-main" class="workspace">
     <section class="stage-column" aria-live="polite">
       <div class="stage-heading">
-        <h1 id="lab-title">真核生物の転写調節ラボ</h1>
-        <p id="lab-subtitle">基本転写因子・エンハンサー・DNAの屈曲で転写スイッチを動かそう</p>
+        <div class="stage-title-group">
+          <h1 id="lab-title">真核生物の転写調節ラボ</h1>
+          <p id="lab-subtitle">基本転写因子・エンハンサー・DNAの屈曲で転写スイッチを動かそう</p>
+        </div>
+        <div class="story-toolbar">
+          <button type="button" id="open-intro-btn" class="story-pill-btn">📖 目的・手順</button>
+          <button type="button" id="open-summary-btn" class="story-pill-btn summary-pill">📝 まとめ (0/3)</button>
+        </div>
       </div>
       <div id="svg-stage" class="svg-stage"></div>
     </section>
@@ -29,6 +35,11 @@
     <iframe id="embed-frame" class="embed-frame" title="統合生物シミュレーター"></iframe>
   </section>
 
-  <script type="module" src="js/app.js?v=20261229-1"></script>
+  <!-- 導入（目的・ミッション）＆結論（わかったことまとめ）モーダル -->
+  <div id="story-modal-backdrop" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="story-modal-title">
+    <div id="story-modal-card" class="modal-card"></div>
+  </div>
+
+  <script type="module" src="js/app.js?v=20261229-2"></script>
 </body>
 </html>
