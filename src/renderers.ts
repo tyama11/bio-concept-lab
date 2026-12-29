@@ -758,36 +758,48 @@ export function renderGametogenesisSvg(state: GametogenesisState): string {
         }
     }
 
-    // 連続移動するDNA量グラフ
-    const axisLabels = ['始原生殖', '原細胞', '一次母細胞', '一分裂中期', '一分裂完了', '二分裂完了', '分化完成'];
-    const graphPoints = GAMETOGENESIS_STAGES.map((st, idx) => {
-        const gx = 92 + idx * 102;
-        const gy = st.dnaAmountC === 4 ? 386 : st.dnaAmountC === 2 ? 426 : 448;
-        return { gx, gy, st, axisLabel: axisLabels[idx] ?? st.shortLabel };
+    // 左右2つの独立グラフ（左：DNAの量 C / 右：遺伝情報の量 2n・n）
+    const shortAxes = ['始原', '原', '一次', '1中', '1完', '2完', '完成'];
+    const leftPts = GAMETOGENESIS_STAGES.map((st, idx) => {
+        const gx = 56 + idx * 49;
+        const gy = st.dnaAmountC === 4 ? 388 : st.dnaAmountC === 2 ? 426 : 450;
+        return { gx, gy, st, label: shortAxes[idx] ?? '' };
     });
-    const polyline = graphPoints.map((pt) => `${pt.gx},${pt.gy}`).join(' ');
+    const rightPts = GAMETOGENESIS_STAGES.map((st, idx) => {
+        const gx = 428 + idx * 49;
+        const gy = st.ploidy === '2n' ? 396 : 444;
+        return { gx, gy, st, label: shortAxes[idx] ?? '' };
+    });
+
     const lo = Math.floor(p);
     const hi = Math.min(6, lo + 1);
     const frac = p - lo;
-    const curGx = lerp(graphPoints[lo]!.gx, graphPoints[hi]!.gx, frac);
-    // 0→1 の体細胞分裂では 2C → 4C (0.5) → 2C (1.0) の山を描く！
+
+    // 左グラフ（DNAの量 C）：0→1 の体細胞分裂は 2C → 4C → 2C の山を描く
     const liveDnaC =
         p < 1
             ? p < 0.5
                 ? lerp(2, 4, easeInOut(p / 0.5))
                 : lerp(4, 2, easeInOut((p - 0.5) / 0.5))
-            : lerp(graphPoints[lo]!.st.dnaAmountC, graphPoints[hi]!.st.dnaAmountC, frac);
-    const curGy =
+            : lerp(leftPts[lo]!.st.dnaAmountC, leftPts[hi]!.st.dnaAmountC, frac);
+    const curLeftX = lerp(leftPts[lo]!.gx, leftPts[hi]!.gx, frac);
+    const curLeftY =
         p < 1
-            ? lerp(426, 386, (liveDnaC - 2) / 2)
-            : lerp(graphPoints[lo]!.gy, graphPoints[hi]!.gy, frac);
+            ? lerp(426, 388, (liveDnaC - 2) / 2)
+            : lerp(leftPts[lo]!.gy, leftPts[hi]!.gy, frac);
+
+    // 右グラフ（遺伝情報の量 2n / n）：S期では増えず、減数第一分裂(3→4)だけで 2n → n に半減！
+    const curRightX = lerp(rightPts[lo]!.gx, rightPts[hi]!.gx, frac);
+    const curRightY = lerp(rightPts[lo]!.gy, rightPts[hi]!.gy, frac);
+
     const dnaBadgeText = Math.abs(liveDnaC - Math.round(liveDnaC)) < 0.05 ? `${Math.round(liveDnaC)}C` : `${liveDnaC.toFixed(1)}C`;
-    const mitoPeakX = (graphPoints[0]!.gx + graphPoints[1]!.gx) / 2;
-    const fullPolyline = [
-        `${graphPoints[0]!.gx},${graphPoints[0]!.gy}`,
-        `${mitoPeakX},386`,
-        ...graphPoints.slice(1).map((pt) => `${pt.gx},${pt.gy}`),
+    const mitoPeakX = (leftPts[0]!.gx + leftPts[1]!.gx) / 2;
+    const dnaPolyline = [
+        `${leftPts[0]!.gx},${leftPts[0]!.gy}`,
+        `${mitoPeakX},388`,
+        ...leftPts.slice(1).map((pt) => `${pt.gx},${pt.gy}`),
     ].join(' ');
+    const infoPolyline = rightPts.map((pt) => `${pt.gx},${pt.gy}`).join(' ');
 
     return `
 <svg viewBox="0 0 760 500" class="lab-svg" role="img" aria-label="生殖細胞形成と減数分裂の連続アニメーション図">
@@ -797,7 +809,7 @@ export function renderGametogenesisSvg(state: GametogenesisState): string {
   <rect x="20" y="16" width="720" height="48" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
   <text x="36" y="45" font-size="14.5" font-weight="800" fill="#0F172A">Step ${stage.index + 1}/7：${escapeXml(isSperm ? stage.spermName : stage.eggName)}</text>
   <rect x="448" y="26" width="84" height="28" rx="14" fill="${stage.ploidy === '2n' ? '#DBEAFE' : '#FCE7F3'}"/>
-  <text x="490" y="45" text-anchor="middle" font-size="13" font-weight="800" fill="${stage.ploidy === '2n' ? '#1D4ED8' : '#BE185D'}">核相 ${stage.ploidy}=${stage.chromosomeCount}</text>
+  <text x="490" y="45" text-anchor="middle" font-size="13" font-weight="800" fill="${stage.ploidy === '2n' ? '#1D4ED8' : '#BE185D'}">情報 ${stage.ploidy}</text>
   <rect x="542" y="26" width="90" height="28" rx="14" fill="#FEF3C7"/>
   <text x="587" y="45" text-anchor="middle" font-size="13" font-weight="800" fill="#B45309">DNA量 ${dnaBadgeText}</text>
   <rect x="642" y="26" width="86" height="28" rx="14" fill="#E0F2FE"/>
@@ -815,27 +827,49 @@ export function renderGametogenesisSvg(state: GametogenesisState): string {
   <!-- 連続アニメーション細胞エリア -->
   ${cellsMarkup}
 
-  <!-- 下部：1細胞あたりDNA量推移グラフ（体細胞分裂の2C→4C→2Cも含め連続追従） -->
-  <rect x="20" y="346" width="720" height="138" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
-  <text x="36" y="368" font-size="12.5" font-weight="800" fill="#0F172A">📊 1細胞あたりの相対DNA量（C）の変化（体細胞分裂＋減数分裂）</text>
+  <!-- 下部左グラフ：DNAの量（物理的な量：C） -->
+  <rect x="20" y="344" width="354" height="142" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="34" y="366" font-size="12" font-weight="800" fill="#006B5F">📊 DNAの量（相対値 C）</text>
+  <text x="362" y="366" text-anchor="end" font-size="10.5" font-weight="700" fill="#64748B">S期で2倍・分裂で半減</text>
 
-  <line x1="72" y1="386" x2="720" y2="386" stroke="#E2E8F0" stroke-dasharray="4 4"/>
-  <text x="64" y="390" text-anchor="end" font-size="11" font-weight="700" fill="#64748B">4C</text>
-  <line x1="72" y1="426" x2="720" y2="426" stroke="#E2E8F0" stroke-dasharray="4 4"/>
-  <text x="64" y="430" text-anchor="end" font-size="11" font-weight="700" fill="#64748B">2C</text>
-  <line x1="72" y1="448" x2="720" y2="448" stroke="#E2E8F0" stroke-dasharray="4 4"/>
-  <text x="64" y="452" text-anchor="end" font-size="11" font-weight="700" fill="#64748B">1C</text>
+  <line x1="48" y1="388" x2="360" y2="388" stroke="#E2E8F0" stroke-dasharray="3 3"/>
+  <text x="44" y="392" text-anchor="end" font-size="10" font-weight="700" fill="#64748B">4C</text>
+  <line x1="48" y1="426" x2="360" y2="426" stroke="#E2E8F0" stroke-dasharray="3 3"/>
+  <text x="44" y="430" text-anchor="end" font-size="10" font-weight="700" fill="#64748B">2C</text>
+  <line x1="48" y1="450" x2="360" y2="450" stroke="#E2E8F0" stroke-dasharray="3 3"/>
+  <text x="44" y="454" text-anchor="end" font-size="10" font-weight="700" fill="#64748B">1C</text>
 
-  <rect x="${(curGx - 32).toFixed(1)}" y="374" width="64" height="98" rx="10" fill="#CCFBF1" opacity="0.6"/>
-  <polyline points="${fullPolyline}" fill="none" stroke="#006B5F" stroke-width="3.5" stroke-linejoin="round"/>
-  ${graphPoints
+  <rect x="${(curLeftX - 18).toFixed(1)}" y="376" width="36" height="96" rx="8" fill="#CCFBF1" opacity="0.65"/>
+  <polyline points="${dnaPolyline}" fill="none" stroke="#006B5F" stroke-width="3" stroke-linejoin="round"/>
+  ${leftPts
       .map(
           (pt) => `
-    <circle cx="${pt.gx}" cy="${pt.gy}" r="4.5" fill="#006B5F" stroke="#FFFFFF" stroke-width="1.5"/>
-    <text x="${pt.gx}" y="472" text-anchor="middle" font-size="10.5" font-weight="${pt.st.index === stage.index ? '800' : '600'}" fill="${pt.st.index === stage.index ? '#0F172A' : '#64748B'}">${escapeXml(pt.axisLabel)}</text>`,
+    <circle cx="${pt.gx}" cy="${pt.gy}" r="3.5" fill="#006B5F" stroke="#FFFFFF" stroke-width="1.2"/>
+    <text x="${pt.gx}" y="474" text-anchor="middle" font-size="9.5" font-weight="${pt.st.index === stage.index ? '800' : '600'}" fill="${pt.st.index === stage.index ? '#0F172A' : '#64748B'}">${escapeXml(pt.label)}</text>`,
       )
       .join('')}
-  <circle cx="${curGx.toFixed(1)}" cy="${curGy.toFixed(1)}" r="7.5" fill="#F59E0B" stroke="#FFFFFF" stroke-width="2.5"/>
+  <circle cx="${curLeftX.toFixed(1)}" cy="${curLeftY.toFixed(1)}" r="6.5" fill="#F59E0B" stroke="#FFFFFF" stroke-width="2"/>
+
+  <!-- 下部右グラフ：遺伝情報の量（ゲノムセット数：2n / n） -->
+  <rect x="386" y="344" width="354" height="142" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="400" y="366" font-size="12" font-weight="800" fill="#7C3AED">🧬 遺伝情報の量（核相 2n / n）</text>
+  <text x="728" y="366" text-anchor="end" font-size="10.5" font-weight="700" fill="#64748B">複製しても増えない！</text>
+
+  <line x1="418" y1="396" x2="728" y2="396" stroke="#E2E8F0" stroke-dasharray="3 3"/>
+  <text x="414" y="400" text-anchor="end" font-size="10" font-weight="800" fill="#1D4ED8">2n</text>
+  <line x1="418" y1="444" x2="728" y2="444" stroke="#E2E8F0" stroke-dasharray="3 3"/>
+  <text x="414" y="448" text-anchor="end" font-size="10" font-weight="800" fill="#BE185D">n</text>
+
+  <rect x="${(curRightX - 18).toFixed(1)}" y="376" width="36" height="96" rx="8" fill="#F3E8FF" opacity="0.75"/>
+  <polyline points="${infoPolyline}" fill="none" stroke="#7C3AED" stroke-width="3" stroke-linejoin="round"/>
+  ${rightPts
+      .map(
+          (pt) => `
+    <circle cx="${pt.gx}" cy="${pt.gy}" r="3.5" fill="#7C3AED" stroke="#FFFFFF" stroke-width="1.2"/>
+    <text x="${pt.gx}" y="474" text-anchor="middle" font-size="9.5" font-weight="${pt.st.index === stage.index ? '800' : '600'}" fill="${pt.st.index === stage.index ? '#0F172A' : '#64748B'}">${escapeXml(pt.label)}</text>`,
+      )
+      .join('')}
+  <circle cx="${curRightX.toFixed(1)}" cy="${curRightY.toFixed(1)}" r="6.5" fill="#F59E0B" stroke="#FFFFFF" stroke-width="2"/>
 </svg>`;
 }
 
