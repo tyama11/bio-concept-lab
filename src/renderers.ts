@@ -250,7 +250,40 @@ export function renderTranscriptionSvg(state: TranscriptionState): string {
 </svg>`;
 }
 
-/** 染色体の連続モーフィング描画ヘルパー（spread: 0=単体 〜 1=X字型に複製済み） */
+/** 1本の染色分体を二本鎖（半保存的＝旧鎖＋新鎖、または旧鎖＋旧鎖）として描画するヘルパー */
+function renderDoubleStrandChromatid(
+    length: number,
+    oldColor: string,
+    newColor: string,
+    hasNewStrand: boolean,
+    newStrandProg = 1,
+    mirror = false,
+): string {
+    const p = Math.max(0, Math.min(1, newStrandProg));
+    const newLen = length * p;
+    const isGrowing = hasNewStrand && p > 0.04 && p < 0.96;
+    const oldX = mirror ? 0.5 : -3.7;
+    const newX = mirror ? -3.7 : 0.5;
+    const secondColor = hasNewStrand ? newColor : oldColor;
+
+    return `
+      <!-- 元のDNA鎖（鋳型） -->
+      <rect x="${oldX}" y="${(-length / 2).toFixed(1)}" width="3.2" height="${length.toFixed(1)}" rx="1.6" fill="${oldColor}"/>
+      <!-- 対になるDNA鎖（半保存的複製時は新しい鎖が少しずつ伸びる） -->
+      ${
+          newLen > 1.5
+              ? `<rect x="${newX}" y="${(-newLen / 2).toFixed(1)}" width="3.2" height="${newLen.toFixed(1)}" rx="1.6" fill="${secondColor}" stroke="${isGrowing ? '#FACC15' : 'none'}" stroke-width="${isGrowing ? 0.9 : 0}"/>
+                 ${
+                     isGrowing
+                         ? `<circle cx="${(newX + 1.6).toFixed(1)}" cy="${(-newLen / 2).toFixed(1)}" r="2.8" fill="#FDE047" stroke="#CA8A04" stroke-width="0.8"/>
+                            <circle cx="${(newX + 1.6).toFixed(1)}" cy="${(newLen / 2).toFixed(1)}" r="2.8" fill="#FDE047" stroke="#CA8A04" stroke-width="0.8"/>`
+                         : ''
+                 }`
+              : ''
+      }`;
+}
+
+/** 染色体の連続モーフィング描画ヘルパー（半保存的複製後の旧鎖＋新鎖ペアも保持） */
 function renderMorphChromosome(
     cx: number,
     cy: number,
@@ -258,23 +291,29 @@ function renderMorphChromosome(
     color: string,
     spread: number,
     angleDeg = 0,
+    semiconservative = true,
 ): string {
     const s = Math.max(0, Math.min(1, spread));
+    const newColor = color === '#2563EB' ? '#38BDF8' : '#FDA4AF';
     const halfAngle = s * 15;
     if (s < 0.05) {
         return `<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)}) rotate(${angleDeg.toFixed(1)})">
-          <rect x="-3.5" y="${(-length / 2).toFixed(1)}" width="7" height="${length.toFixed(1)}" rx="3.5" fill="${color}"/>
+          ${renderDoubleStrandChromatid(length, color, newColor, semiconservative, 1, false)}
           <circle cx="0" cy="0" r="3" fill="#FFFFFF" stroke="${color}" stroke-width="1.5"/>
         </g>`;
     }
     return `<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)}) rotate(${angleDeg.toFixed(1)})">
-      <rect x="-3.5" y="${(-length / 2).toFixed(1)}" width="7" height="${length.toFixed(1)}" rx="3.5" fill="${color}" transform="rotate(${(-halfAngle).toFixed(1)})"/>
-      <rect x="-3.5" y="${(-length / 2).toFixed(1)}" width="7" height="${length.toFixed(1)}" rx="3.5" fill="${color}" transform="rotate(${halfAngle.toFixed(1)})"/>
+      <g transform="rotate(${(-halfAngle).toFixed(1)})">
+        ${renderDoubleStrandChromatid(length, color, newColor, semiconservative, 1, false)}
+      </g>
+      <g transform="rotate(${halfAngle.toFixed(1)})">
+        ${renderDoubleStrandChromatid(length, color, newColor, semiconservative, 1, true)}
+      </g>
       <circle cx="0" cy="0" r="3.5" fill="#FFFFFF" stroke="${color}" stroke-width="1.5"/>
     </g>`;
 }
 
-/** 染色体のS期「複製していく」描画ヘルパー（t: 0=1本 → 1=2本目の染色分体が動原体から上下へ伸びて完成） */
+/** 染色体のS期「半保存的複製」描画ヘルパー（元の2本鎖が1本ずつ開き、それぞれの内側に新しい鎖が伸びていく！） */
 function renderReplicatingChromosome(
     cx: number,
     cy: number,
@@ -284,27 +323,25 @@ function renderReplicatingChromosome(
     angleDeg = 0,
 ): string {
     const prog = Math.max(0, Math.min(1, t));
+    const newColor = color === '#2563EB' ? '#38BDF8' : '#FDA4AF';
     const halfAngle = prog * 15;
-    const newLen = length * prog;
-    const isReplicating = prog > 0.04 && prog < 0.96;
+
+    if (prog < 0.03) {
+        return `<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)}) rotate(${angleDeg.toFixed(1)})">
+          ${renderDoubleStrandChromatid(length, color, newColor, false, 1, false)}
+          <circle cx="0" cy="0" r="3" fill="#FFFFFF" stroke="${color}" stroke-width="1.5"/>
+        </g>`;
+    }
 
     return `<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)}) rotate(${angleDeg.toFixed(1)})">
-      <!-- 元の染色分体（鋳型側：常に全長） -->
-      <rect x="-3.5" y="${(-length / 2).toFixed(1)}" width="7" height="${length.toFixed(1)}" rx="3.5" fill="${color}" transform="rotate(${(-halfAngle).toFixed(1)})"/>
-      <!-- 新しく複製されて伸びていく2本目の染色分体（長さ 0 → length） -->
-      ${
-          newLen > 2
-              ? `<g transform="rotate(${halfAngle.toFixed(1)})">
-                   <rect x="-3.5" y="${(-newLen / 2).toFixed(1)}" width="7" height="${newLen.toFixed(1)}" rx="3.5" fill="${color}" opacity="${(0.55 + 0.45 * prog).toFixed(2)}" stroke="${isReplicating ? '#FACC15' : 'none'}" stroke-width="${isReplicating ? 1.6 : 0}"/>
-                   ${
-                       isReplicating
-                           ? `<circle cx="0" cy="${(-newLen / 2).toFixed(1)}" r="3.4" fill="#FDE047" stroke="#CA8A04" stroke-width="1"/>
-                              <circle cx="0" cy="${(newLen / 2).toFixed(1)}" r="3.4" fill="#FDE047" stroke="#CA8A04" stroke-width="1"/>`
-                           : ''
-                   }
-                 </g>`
-              : ''
-      }
+      <!-- 左の染色分体：元の鎖1本（外側）＋新しく合成される鎖（内側） -->
+      <g transform="rotate(${(-halfAngle).toFixed(1)})">
+        ${renderDoubleStrandChromatid(length, color, newColor, true, prog, false)}
+      </g>
+      <!-- 右の染色分体：元の鎖1本（外側）＋新しく合成される鎖（内側） -->
+      <g transform="rotate(${halfAngle.toFixed(1)})">
+        ${renderDoubleStrandChromatid(length, color, newColor, true, prog, true)}
+      </g>
       <circle cx="0" cy="0" r="3.5" fill="#FFFFFF" stroke="${color}" stroke-width="1.5"/>
     </g>`;
 }
@@ -366,35 +403,49 @@ export function renderGametogenesisSvg(state: GametogenesisState): string {
               .join('')}
           <text x="380" y="310" text-anchor="middle" font-size="12" font-weight="800" fill="#92400E">受精後の発生に必要な栄養（卵黄）が足りない！ → だから「不等分裂」で1個に栄養を集中させる！</text>`;
     } else if (p < 1) {
-        // 0 → 1：始原生殖細胞が横に伸びて2個の精原/卵原細胞へ体細胞分裂
-        const t = easeInOut(p);
-        const sep = lerp(0, 118, t);
-        const r = lerp(74, 62, t);
+        // 0 → 0.5：体細胞分裂前のS期（半保存的複製 2C→4C） / 0.5 → 1.0：2個の精原/卵原細胞へ分配（4C→2C）
         const label = isSperm ? '精原細胞' : '卵原細胞';
-        cellsMarkup = `
-          <g transform="translate(${(380 - sep).toFixed(1)}, 200)">
-            <circle cx="0" cy="0" r="${r.toFixed(1)}" fill="${t > 0.5 ? '#DCFCE7' : '#E0F2FE'}" stroke="${t > 0.5 ? '#16A34A' : '#0284C7'}" stroke-width="3"/>
-            ${renderMorphChromosome(-18, -6, 36, BLUE, 0, -8)}
-            ${renderMorphChromosome(18, -6, 36, RED, 0, 8)}
-            ${renderMorphChromosome(-10, 18, 22, BLUE, 0, 12)}
-            ${renderMorphChromosome(12, 18, 22, RED, 0, -12)}
-          </g>
-          ${
-              t > 0.08
-                  ? `<g transform="translate(${(380 + sep).toFixed(1)}, 200)" opacity="${Math.min(1, t * 1.4).toFixed(2)}">
-                       <circle cx="0" cy="0" r="${r.toFixed(1)}" fill="#DCFCE7" stroke="#16A34A" stroke-width="3"/>
-                       ${renderMorphChromosome(-18, -6, 36, BLUE, 0, -8)}
-                       ${renderMorphChromosome(18, -6, 36, RED, 0, 8)}
-                       ${renderMorphChromosome(-10, 18, 22, BLUE, 0, 12)}
-                       ${renderMorphChromosome(12, 18, 22, RED, 0, -12)}
-                     </g>`
-                  : ''
-          }
-          <text x="380" y="302" text-anchor="middle" font-size="13.5" font-weight="800" fill="#0F172A">${
-              t < 0.2 ? '始原生殖細胞 (2n=4, 2C)' : `体細胞分裂で増殖 → ${label} (2n=4, 2C)`
-          }</text>`;
+        if (p < 0.5) {
+            const tRep = easeInOut(p / 0.5);
+            const repPct = Math.round(tRep * 100);
+            const dnaNow = (2 + 2 * tRep).toFixed(1);
+            cellsMarkup = `
+              <g transform="translate(380, 200)">
+                <circle cx="0" cy="0" r="${lerp(74, 82, tRep).toFixed(1)}" fill="#E0F2FE" stroke="#0284C7" stroke-width="3.5"/>
+                <circle cx="0" cy="0" r="54" fill="#FFFFFF" stroke="#7DD3FC" stroke-width="2" stroke-dasharray="5 3"/>
+                ${renderReplicatingChromosome(-24, -10, 40, BLUE, tRep, -8)}
+                ${renderReplicatingChromosome(24, -10, 40, RED, tRep, 8)}
+                ${renderReplicatingChromosome(-14, 22, 24, BLUE, tRep, 12)}
+                ${renderReplicatingChromosome(16, 22, 24, RED, tRep, -12)}
+              </g>
+              <text x="380" y="314" text-anchor="middle" font-size="13" font-weight="800" fill="#0F172A">${
+                  repPct < 5
+                      ? '始原生殖細胞 (2n=4, 2C)'
+                      : `体細胞分裂のS期：半保存的複製中（${repPct}%）旧鎖＋新鎖を合成 (DNA量 ${dnaNow}C)`
+              }</text>`;
+        } else {
+            const tDiv = easeInOut((p - 0.5) / 0.5);
+            const sep = lerp(0, 118, tDiv);
+            const r = lerp(80, 62, tDiv);
+            cellsMarkup = `
+              <g transform="translate(${(380 - sep).toFixed(1)}, 200)">
+                <circle cx="0" cy="0" r="${r.toFixed(1)}" fill="${tDiv > 0.45 ? '#DCFCE7' : '#E0F2FE'}" stroke="${tDiv > 0.45 ? '#16A34A' : '#0284C7'}" stroke-width="3"/>
+                ${renderMorphChromosome(-18, -6, 36, BLUE, 0, -8, true)}
+                ${renderMorphChromosome(18, -6, 36, RED, 0, 8, true)}
+                ${renderMorphChromosome(-10, 18, 22, BLUE, 0, 12, true)}
+                ${renderMorphChromosome(12, 18, 22, RED, 0, -12, true)}
+              </g>
+              <g transform="translate(${(380 + sep).toFixed(1)}, 200)" opacity="${Math.min(1, 0.35 + tDiv * 0.8).toFixed(2)}">
+                <circle cx="0" cy="0" r="${r.toFixed(1)}" fill="#DCFCE7" stroke="#16A34A" stroke-width="3"/>
+                ${renderMorphChromosome(-18, -6, 36, BLUE, 0, -8, true)}
+                ${renderMorphChromosome(18, -6, 36, RED, 0, 8, true)}
+                ${renderMorphChromosome(-10, 18, 22, BLUE, 0, 12, true)}
+                ${renderMorphChromosome(12, 18, 22, RED, 0, -12, true)}
+              </g>
+              <text x="380" y="314" text-anchor="middle" font-size="13" font-weight="800" fill="#166534">体細胞分裂で分配（半保存的複製した旧鎖＋新鎖を1組ずつ）→ ${label} (2n=4, 2C)</text>`;
+        }
     } else if (p < 2) {
-        // 1 → 2：原細胞の1つが大きく成長し、S期でDNAが少しずつ複製されて2本目の染色分体が伸びていく！
+        // 1 → 2：原細胞の1つが大きく成長し、減数分裂前のS期で半保存的複製が進行！
         const t = easeInOut(p - 1);
         const r = lerp(64, isSperm ? 84 : 102, t);
         const fill = isSperm ? '#E0E7FF' : '#FEF3C7';
@@ -420,10 +471,10 @@ export function renderGametogenesisSvg(state: GametogenesisState): string {
           </g>
           <text x="380" y="324" text-anchor="middle" font-size="13" font-weight="800" fill="#0F172A">${
               repPct < 98
-                  ? `S期 DNA複製中（${repPct}%）：2本目の染色分体を合成中… (DNA量 ${dnaNow}C)`
+                  ? `減数分裂前のS期：半保存的複製中（${repPct}%）旧鎖＋新鎖を合成 (DNA量 ${dnaNow}C)`
                   : isSperm
-                    ? '複製完了 → 一次精母細胞 (2n=4, 4C)'
-                    : '卵黄を蓄えて成長＋複製完了 → 一次卵母細胞 (2n=4, 4C)'
+                    ? '半保存的複製完了 → 一次精母細胞 (2n=4, 4C)'
+                    : '卵黄を蓄えて成長＋半保存的複製完了 → 一次卵母細胞 (2n=4, 4C)'
           }</text>`;
     } else if (p < 3) {
         // 2 → 3：一次母細胞の相同染色体が赤道面へ移動して対合（二価染色体）＋紡錘糸出現
@@ -606,9 +657,24 @@ export function renderGametogenesisSvg(state: GametogenesisState): string {
     const hi = Math.min(6, lo + 1);
     const frac = p - lo;
     const curGx = lerp(graphPoints[lo]!.gx, graphPoints[hi]!.gx, frac);
-    const curGy = lerp(graphPoints[lo]!.gy, graphPoints[hi]!.gy, frac);
-    const liveDnaC = lerp(graphPoints[lo]!.st.dnaAmountC, graphPoints[hi]!.st.dnaAmountC, frac);
+    // 0→1 の体細胞分裂では 2C → 4C (0.5) → 2C (1.0) の山を描く！
+    const liveDnaC =
+        p < 1
+            ? p < 0.5
+                ? lerp(2, 4, easeInOut(p / 0.5))
+                : lerp(4, 2, easeInOut((p - 0.5) / 0.5))
+            : lerp(graphPoints[lo]!.st.dnaAmountC, graphPoints[hi]!.st.dnaAmountC, frac);
+    const curGy =
+        p < 1
+            ? lerp(426, 386, (liveDnaC - 2) / 2)
+            : lerp(graphPoints[lo]!.gy, graphPoints[hi]!.gy, frac);
     const dnaBadgeText = Math.abs(liveDnaC - Math.round(liveDnaC)) < 0.05 ? `${Math.round(liveDnaC)}C` : `${liveDnaC.toFixed(1)}C`;
+    const mitoPeakX = (graphPoints[0]!.gx + graphPoints[1]!.gx) / 2;
+    const fullPolyline = [
+        `${graphPoints[0]!.gx},${graphPoints[0]!.gy}`,
+        `${mitoPeakX},386`,
+        ...graphPoints.slice(1).map((pt) => `${pt.gx},${pt.gy}`),
+    ].join(' ');
 
     return `
 <svg viewBox="0 0 760 500" class="lab-svg" role="img" aria-label="生殖細胞形成と減数分裂の連続アニメーション図">
@@ -624,18 +690,21 @@ export function renderGametogenesisSvg(state: GametogenesisState): string {
   <rect x="642" y="26" width="86" height="28" rx="14" fill="#E0F2FE"/>
   <text x="685" y="45" text-anchor="middle" font-size="12" font-weight="800" fill="#0369A1">${isSperm ? '♂ 精子形成' : '♀ 卵形成'}</text>
 
-  <!-- 凡例 -->
-  <rect x="24" y="76" width="10" height="16" rx="4" fill="${BLUE}"/>
-  <text x="40" y="89" font-size="11.5" font-weight="700" fill="#334155">父由来染色体</text>
-  <rect x="128" y="76" width="10" height="16" rx="4" fill="${RED}"/>
-  <text x="144" y="89" font-size="11.5" font-weight="700" fill="#334155">母由来染色体</text>
+  <!-- 凡例（父・母由来＆半保存的複製の旧鎖・新鎖） -->
+  <rect x="24" y="76" width="5" height="16" rx="2" fill="${BLUE}"/>
+  <rect x="30" y="76" width="5" height="16" rx="2" fill="#38BDF8"/>
+  <text x="40" y="89" font-size="11" font-weight="700" fill="#334155">父由来（濃=旧鎖/淡=新鎖）</text>
+  <rect x="196" y="76" width="5" height="16" rx="2" fill="${RED}"/>
+  <rect x="202" y="76" width="5" height="16" rx="2" fill="#FDA4AF"/>
+  <text x="212" y="89" font-size="11" font-weight="700" fill="#334155">母由来（濃=旧鎖/淡=新鎖）</text>
+  <text x="734" y="89" text-anchor="end" font-size="11" font-weight="800" fill="#006B5F">※ 複製はすべて「半保存的複製」</text>
 
   <!-- 連続アニメーション細胞エリア -->
   ${cellsMarkup}
 
-  <!-- 下部：1細胞あたりDNA量推移グラフ（連続追従） -->
+  <!-- 下部：1細胞あたりDNA量推移グラフ（体細胞分裂の2C→4C→2Cも含め連続追従） -->
   <rect x="20" y="346" width="720" height="138" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
-  <text x="36" y="368" font-size="12.5" font-weight="800" fill="#0F172A">📊 1細胞あたりの相対DNA量（C）の変化</text>
+  <text x="36" y="368" font-size="12.5" font-weight="800" fill="#0F172A">📊 1細胞あたりの相対DNA量（C）の変化（体細胞分裂＋減数分裂）</text>
 
   <line x1="72" y1="386" x2="720" y2="386" stroke="#E2E8F0" stroke-dasharray="4 4"/>
   <text x="64" y="390" text-anchor="end" font-size="11" font-weight="700" fill="#64748B">4C</text>
@@ -645,7 +714,7 @@ export function renderGametogenesisSvg(state: GametogenesisState): string {
   <text x="64" y="452" text-anchor="end" font-size="11" font-weight="700" fill="#64748B">1C</text>
 
   <rect x="${(curGx - 32).toFixed(1)}" y="374" width="64" height="98" rx="10" fill="#CCFBF1" opacity="0.6"/>
-  <polyline points="${polyline}" fill="none" stroke="#006B5F" stroke-width="3.5" stroke-linejoin="round"/>
+  <polyline points="${fullPolyline}" fill="none" stroke="#006B5F" stroke-width="3.5" stroke-linejoin="round"/>
   ${graphPoints
       .map(
           (pt) => `
