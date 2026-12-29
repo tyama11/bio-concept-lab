@@ -13,6 +13,8 @@ export interface ReplicationState {
     highlight: EnzymeHighlight;
     whatIfBidirectional: boolean; // 思考実験：もしDNAポリメラーゼが3'→5'方向にも伸ばせたら？
     isPlaying: boolean;
+    loop: boolean;
+    speed: 0.5 | 1 | 2;
 }
 
 export interface ReplicationSnapshot {
@@ -38,6 +40,8 @@ export function createInitialReplicationState(): ReplicationState {
         highlight: 'all',
         whatIfBidirectional: false,
         isPlaying: false,
+        loop: true,
+        speed: 1,
     };
 }
 

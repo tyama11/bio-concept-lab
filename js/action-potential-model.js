@@ -9,6 +9,8 @@
                                                        
                        
                           
+                  
+                       
  
 
                                           
@@ -36,6 +38,8 @@ export function createInitialActionPotentialState()                       {
         whatIfNoRefractory: false,
         isPlaying: false,
         hasTriggered: false,
+        loop: false,
+        speed: 1,
     };
 }
 

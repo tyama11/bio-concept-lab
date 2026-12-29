@@ -17,12 +17,14 @@ export interface GametogenesisStage {
 
 export interface GametogenesisState {
     mode: GameteMode;
-    stageIndex: number;       // 0〜6（目標・現在ステージ）
-    progress: number;         // 0.0〜6.0 の連続アニメーション進行度
+    stageIndex: number;            // 0〜6（目標・現在ステージ）
+    progress: number;              // 0.0〜6.0 の連続アニメーション進行度
     targetProgress: number | null; // ステップ移動時の目標値
-    assortmentPattern: 0 | 1; // 減数第一分裂の相同染色体配置パターン（独立の法則）
-    whatIf: GameteWhatIf;     // 思考実験モード
+    assortmentPattern: 0 | 1;      // 減数第一分裂の相同染色体配置パターン（独立の法則）
+    whatIf: GameteWhatIf;          // 思考実験モード
     isPlaying: boolean;
+    loop: boolean;                 // 🔁 ループ再生
+    speed: 0.5 | 1 | 2;            // 再生速度 (0.5x / 1.0x / 2.0x)
 }
 
 export const GAMETOGENESIS_STAGES: readonly GametogenesisStage[] = [
@@ -128,6 +130,8 @@ export function createInitialGametogenesisState(): GametogenesisState {
         assortmentPattern: 0,
         whatIf: 'none',
         isPlaying: false,
+        loop: true,
+        speed: 1,
     };
 }
 

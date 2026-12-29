@@ -17,12 +17,14 @@
 
                                      
                      
-                                               
-                                                      
+                                                    
+                                                           
                                                  
-                                                          
-                                        
+                                                               
+                                             
                        
+                                       ﻿      
+                                                               
  
 
 export const GAMETOGENESIS_STAGES                                = [
@@ -128,6 +130,8 @@ export function createInitialGametogenesisState()                     {
         assortmentPattern: 0,
         whatIf: 'none',
         isPlaying: false,
+        loop: true,
+        speed: 1,
     };
 }
 

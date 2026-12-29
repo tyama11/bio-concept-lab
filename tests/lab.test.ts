@@ -145,6 +145,8 @@ test('SVGレンダラー：4つのラボすべてと各思考実験モードが�
             assortmentPattern: 1,
             whatIf: 'equal-egg',
             isPlaying: false,
+            loop: true,
+            speed: 1,
         }).includes('均等分裂'),
     );
     assert.ok(
@@ -156,6 +158,8 @@ test('SVGレンダラー：4つのラボすべてと各思考実験モードが�
             assortmentPattern: 0,
             whatIf: 'no-meiosis',
             isPlaying: false,
+            loop: true,
+            speed: 1,
         }).includes('4n'),
     );
     assert.ok(

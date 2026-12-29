@@ -247,6 +247,7 @@ function renderControlPanel(): void {
         const st = getGametogenesisStage(gmState.stageIndex);
         const isSperm = gmState.mode === 'sperm';
         const whatIfMsg = getGametogenesisWhatIfMessage(gmState.whatIf);
+        const pillLabels = ['始原生殖', '原細胞', '一次母細胞', '1分裂中', '1分裂完', '2分裂完', '完成'];
         panel.innerHTML = `
           <div class="panel-section">
             <div class="section-label">① 精子形成と卵形成を切り替え</div>
@@ -257,24 +258,45 @@ function renderControlPanel(): void {
           </div>
 
           <div class="panel-section">
-            <div class="section-label">② 連続アニメーション再生（Step ${gmState.stageIndex + 1} / ${GAMETOGENESIS_STAGES.length}）</div>
-            <input type="range" id="gm-slider" class="range-input" min="0" max="${GAMETOGENESIS_STAGES.length - 1}" step="0.02" value="${gmState.progress.toFixed(2)}" aria-label="生殖細胞形成の連続アニメーション位置"/>
-            <div class="action-row">
-              <button type="button" class="secondary-btn" data-action="gm-prev" ${gmState.stageIndex === 0 ? 'disabled' : ''}>◀ 前の段階</button>
-              <button type="button" class="primary-btn" data-action="gm-play">${gmState.isPlaying ? '⏸ 停止' : '▶ 連続再生'}</button>
-              <button type="button" class="secondary-btn" data-action="gm-next" ${gmState.stageIndex === GAMETOGENESIS_STAGES.length - 1 ? 'disabled' : ''}>次の段階 ▶</button>
+            <div class="section-label">② 時期・再生コントロール（Step ${gmState.stageIndex + 1} / ${GAMETOGENESIS_STAGES.length}）</div>
+            <div class="phase-pill-row" role="group" aria-label="時期ジャンプ">
+              ${pillLabels
+                  .map(
+                      (lbl, idx) => `
+                <button type="button" class="phase-pill ${gmState.stageIndex === idx && gmState.whatIf === 'none' ? 'active' : ''}" data-action="gm-jump" data-stage="${idx}">${lbl}</button>`,
+                  )
+                  .join('')}
             </div>
-            <button type="button" class="accent-btn" data-action="gm-shuffle">🎲 相同染色体の並びをシャッフル（独立の法則）</button>
+            <input type="range" id="gm-slider" class="range-input" min="0" max="${GAMETOGENESIS_STAGES.length - 1}" step="0.02" value="${gmState.progress.toFixed(2)}" aria-label="生殖細胞形成のタイムライン"/>
+            <div class="transport-bar">
+              <button type="button" class="mini-ctrl-btn" data-action="gm-prev" title="前の時期 (←)">⏮</button>
+              <button type="button" class="mini-ctrl-btn" data-action="gm-step-back" title="少し戻す">◀</button>
+              <button type="button" class="primary-btn compact-play" data-action="gm-play" title="再生/停止 (Space)">${gmState.isPlaying ? '⏸ 停止' : '▶ 再生'}</button>
+              <button type="button" class="mini-ctrl-btn" data-action="gm-step-fwd" title="少し進める">▶</button>
+              <button type="button" class="mini-ctrl-btn" data-action="gm-next" title="次の時期 (→)">⏭</button>
+              <button type="button" class="mini-ctrl-btn" data-action="gm-reset" title="最初に戻す">↺</button>
+            </div>
+            <div class="speed-loop-row">
+              <button type="button" class="chip-btn ${gmState.loop ? 'active' : ''}" data-action="gm-loop" aria-pressed="${gmState.loop}">🔁 ループ</button>
+              <label class="speed-select-wrap">速度
+                <select id="gm-speed" class="speed-select" aria-label="再生速度">
+                  <option value="0.5" ${gmState.speed === 0.5 ? 'selected' : ''}>0.5x</option>
+                  <option value="1" ${gmState.speed === 1 ? 'selected' : ''}>1.0x</option>
+                  <option value="2" ${gmState.speed === 2 ? 'selected' : ''}>2.0x</option>
+                </select>
+              </label>
+              <button type="button" class="chip-btn accent-chip" data-action="gm-shuffle">🎲 並びシャッフル</button>
+            </div>
           </div>
 
           <div class="panel-section">
             <div class="section-label">③ 思考実験（もし実際と違ったら？）</div>
-            <div class="preset-list">
+            <div class="segmented-row">
               <button type="button" class="whatif-btn ${gmState.whatIf === 'equal-egg' ? 'active' : ''}" data-action="gm-whatif" data-whatif="equal-egg">
-                🧪 もし卵形成も「均等分裂」で4個に分けたら？
+                🧪 卵も均等分裂？
               </button>
               <button type="button" class="whatif-btn ${gmState.whatIf === 'no-meiosis' ? 'active' : ''}" data-action="gm-whatif" data-whatif="no-meiosis">
-                🧪 もし減数分裂せず「2n」のまま受精したら？
+                🧪 2nのまま受精？
               </button>
             </div>
           </div>
@@ -284,6 +306,7 @@ function renderControlPanel(): void {
             <div class="info-title">${whatIfMsg ? whatIfMsg.title : isSperm ? st.spermName : st.eggName}</div>
             <p class="info-body">${whatIfMsg ? whatIfMsg.body : isSperm ? st.spermSummary : st.eggSummary}</p>
             <div class="info-tip">💡 ${whatIfMsg ? whatIfMsg.tip : st.keyPoint}</div>
+            <div class="kbd-hint">⌨️ <kbd>Space</kbd> 再生/停止 ・ <kbd>←</kbd> <kbd>→</kbd> 時期移動</div>
           </div>`;
         return;
     }
@@ -302,8 +325,18 @@ function renderControlPanel(): void {
             <div class="section-label">① 複製フォークを進める（進行度 ${Math.round(repState.progress)}%）</div>
             <input type="range" id="rep-slider" class="range-input" min="0" max="100" step="1" value="${Math.round(repState.progress)}" aria-label="DNA複製の進行度"/>
             <div class="action-row">
-              <button type="button" class="primary-btn" data-action="rep-play">${repState.isPlaying ? '⏸ 停止' : '▶ 複製を再生'}</button>
-              <button type="button" class="secondary-btn" data-action="rep-reset">↺ 最初から</button>
+              <button type="button" class="primary-btn" data-action="rep-play">${repState.isPlaying ? '⏸ 停止' : '▶ 再生'}</button>
+              <button type="button" class="secondary-btn" data-action="rep-reset">↺ リセット</button>
+            </div>
+            <div class="speed-loop-row">
+              <button type="button" class="chip-btn ${repState.loop ? 'active' : ''}" data-action="rep-loop" aria-pressed="${repState.loop}">🔁 ループ</button>
+              <label class="speed-select-wrap">速度
+                <select id="rep-speed" class="speed-select" aria-label="再生速度">
+                  <option value="0.5" ${repState.speed === 0.5 ? 'selected' : ''}>0.5x</option>
+                  <option value="1" ${repState.speed === 1 ? 'selected' : ''}>1.0x</option>
+                  <option value="2" ${repState.speed === 2 ? 'selected' : ''}>2.0x</option>
+                </select>
+              </label>
             </div>
           </div>
 
@@ -343,6 +376,16 @@ function renderControlPanel(): void {
         <div class="action-row">
           <button type="button" class="primary-btn" data-action="ap-trigger">⚡ 刺激を与える！</button>
           <button type="button" class="secondary-btn" data-action="ap-play">${apState.isPlaying ? '⏸ 停止' : '▶ 続きを再生'}</button>
+        </div>
+        <div class="speed-loop-row">
+          <button type="button" class="chip-btn ${apState.loop ? 'active' : ''}" data-action="ap-loop" aria-pressed="${apState.loop}">🔁 ループ</button>
+          <label class="speed-select-wrap">速度
+            <select id="ap-speed" class="speed-select" aria-label="再生速度">
+              <option value="0.5" ${apState.speed === 0.5 ? 'selected' : ''}>0.5x</option>
+              <option value="1" ${apState.speed === 1 ? 'selected' : ''}>1.0x</option>
+              <option value="2" ${apState.speed === 2 ? 'selected' : ''}>2.0x</option>
+            </select>
+          </label>
         </div>
       </div>
 
@@ -457,6 +500,37 @@ function handlePanelClick(event: MouseEvent): void {
         gmState.mode = target.dataset.mode === 'egg' ? 'egg' : 'sperm';
         gmState.whatIf = 'none';
         SOUND.playClick();
+    } else if (action === 'gm-jump') {
+        gmState.isPlaying = false;
+        gmState.whatIf = 'none';
+        const nextStage = Number(target.dataset.stage ?? '0');
+        gmState.stageIndex = nextStage;
+        gmState.targetProgress = nextStage;
+        SOUND.playStep();
+    } else if (action === 'gm-step-back') {
+        gmState.isPlaying = false;
+        gmState.targetProgress = null;
+        gmState.whatIf = 'none';
+        gmState.progress = Math.max(0, gmState.progress - 0.18);
+        gmState.stageIndex = Math.round(gmState.progress);
+        SOUND.playClick();
+    } else if (action === 'gm-step-fwd') {
+        gmState.isPlaying = false;
+        gmState.targetProgress = null;
+        gmState.whatIf = 'none';
+        gmState.progress = Math.min(GAMETOGENESIS_STAGES.length - 1, gmState.progress + 0.18);
+        gmState.stageIndex = Math.round(gmState.progress);
+        SOUND.playClick();
+    } else if (action === 'gm-reset') {
+        gmState.isPlaying = false;
+        gmState.targetProgress = null;
+        gmState.whatIf = 'none';
+        gmState.progress = 0;
+        gmState.stageIndex = 0;
+        SOUND.playClick();
+    } else if (action === 'gm-loop') {
+        gmState.loop = !gmState.loop;
+        SOUND.playClick();
     } else if (action === 'gm-prev') {
         gmState.isPlaying = false;
         gmState.whatIf = 'none';
@@ -493,6 +567,9 @@ function handlePanelClick(event: MouseEvent): void {
         repState.isPlaying = !repState.isPlaying;
         if (repState.isPlaying && repState.progress >= 100) repState.progress = 0;
         SOUND.playClick();
+    } else if (action === 'rep-loop') {
+        repState.loop = !repState.loop;
+        SOUND.playClick();
     } else if (action === 'rep-reset') {
         repState.isPlaying = false;
         repState.progress = 0;
@@ -519,6 +596,9 @@ function handlePanelClick(event: MouseEvent): void {
     } else if (action === 'ap-play') {
         apState.isPlaying = !apState.isPlaying;
         if (apState.isPlaying && apState.timeMs >= MAX_TIME_MS) apState.timeMs = 0;
+        SOUND.playClick();
+    } else if (action === 'ap-loop') {
+        apState.loop = !apState.loop;
         SOUND.playClick();
     } else if (action === 'ap-nerve') {
         apState.nerveType = target.dataset.nerve === 'myelinated' ? 'myelinated' : 'unmyelinated';
@@ -587,6 +667,23 @@ function handlePanelInput(event: Event): void {
     }
 }
 
+function handlePanelChange(event: Event): void {
+    const sel = event.target as HTMLSelectElement | null;
+    if (!sel) return;
+    const raw = Number(sel.value);
+    const speed: 0.5 | 1 | 2 = raw === 0.5 ? 0.5 : raw === 2 ? 2 : 1;
+    if (sel.id === 'gm-speed') {
+        gmState.speed = speed;
+        SOUND.playClick();
+    } else if (sel.id === 'rep-speed') {
+        repState.speed = speed;
+        SOUND.playClick();
+    } else if (sel.id === 'ap-speed') {
+        apState.speed = speed;
+        SOUND.playClick();
+    }
+}
+
 function tick(nowMs: number): void {
     const dt = lastFrameMs === 0 ? 0.016 : Math.min(0.08, (nowMs - lastFrameMs) / 1000);
     lastFrameMs = nowMs;
@@ -621,10 +718,14 @@ function tick(nowMs: number): void {
     } else if (activeLab === 'gametogenesis') {
         let dirty = false;
         if (gmState.isPlaying) {
-            gmState.progress += 0.62 * dt;
+            gmState.progress += 0.52 * gmState.speed * dt;
             if (gmState.progress >= GAMETOGENESIS_STAGES.length - 1) {
-                gmState.progress = GAMETOGENESIS_STAGES.length - 1;
-                gmState.isPlaying = false;
+                if (gmState.loop) {
+                    gmState.progress = 0;
+                } else {
+                    gmState.progress = GAMETOGENESIS_STAGES.length - 1;
+                    gmState.isPlaying = false;
+                }
             }
             dirty = true;
         } else if (gmState.targetProgress !== null) {
@@ -656,22 +757,30 @@ function tick(nowMs: number): void {
             }
         }
     } else if (activeLab === 'replication' && repState.isPlaying) {
-        repState.progress += 18 * dt;
+        repState.progress += 18 * repState.speed * dt;
         if (repState.progress >= 100) {
-            repState.progress = 100;
-            repState.isPlaying = false;
-            renderAll();
+            if (repState.loop) {
+                repState.progress = 0;
+            } else {
+                repState.progress = 100;
+                repState.isPlaying = false;
+                renderAll();
+            }
         } else {
             renderStage();
             const slider = document.getElementById('rep-slider') as HTMLInputElement | null;
             if (slider) slider.value = String(Math.round(repState.progress));
         }
     } else if (activeLab === 'action-potential' && apState.isPlaying) {
-        apState.timeMs += 2.2 * dt;
+        apState.timeMs += 2.2 * apState.speed * dt;
         if (apState.timeMs >= MAX_TIME_MS) {
-            apState.timeMs = MAX_TIME_MS;
-            apState.isPlaying = false;
-            renderAll();
+            if (apState.loop) {
+                apState.timeMs = 0;
+            } else {
+                apState.timeMs = MAX_TIME_MS;
+                apState.isPlaying = false;
+                renderAll();
+            }
         } else {
             renderStage();
             const slider = document.getElementById('ap-time-slider') as HTMLInputElement | null;
@@ -753,12 +862,45 @@ function init(): void {
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && activeModalMode !== 'none') {
             closeStoryModal();
+            return;
+        }
+        if (activeModalMode !== 'none') return;
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+
+        if (e.code === 'Space' && isStoryLab(activeLab)) {
+            e.preventDefault();
+            if (activeLab === 'gametogenesis') {
+                gmState.whatIf = 'none';
+                gmState.targetProgress = null;
+                gmState.isPlaying = !gmState.isPlaying;
+            } else if (activeLab === 'replication') {
+                repState.isPlaying = !repState.isPlaying;
+            } else if (activeLab === 'action-potential') {
+                apState.isPlaying = !apState.isPlaying;
+            } else if (activeLab === 'transcription') {
+                const ev = evaluateTranscription(trState);
+                if (ev.level !== 'none') trState.isPlaying = !trState.isPlaying;
+            }
+            SOUND.playClick();
+            renderAll();
+        } else if (activeLab === 'gametogenesis' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+            e.preventDefault();
+            gmState.isPlaying = false;
+            gmState.whatIf = 'none';
+            const delta = e.key === 'ArrowRight' ? 1 : -1;
+            const target = Math.max(0, Math.min(GAMETOGENESIS_STAGES.length - 1, Math.round(gmState.progress) + delta));
+            gmState.stageIndex = target;
+            gmState.targetProgress = target;
+            SOUND.playStep();
+            renderAll();
         }
     });
 
     const panel = byId<HTMLDivElement>('control-panel');
     panel.addEventListener('click', handlePanelClick);
     panel.addEventListener('input', handlePanelInput);
+    panel.addEventListener('change', handlePanelChange);
 
     renderAll();
     if (isStoryLab(activeLab)) {

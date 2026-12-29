@@ -13,6 +13,8 @@
                                
                                                                      
                        
+                  
+                       
  
 
                                       
@@ -38,6 +40,8 @@ export function createInitialReplicationState()                   {
         highlight: 'all',
         whatIfBidirectional: false,
         isPlaying: false,
+        loop: true,
+        speed: 1,
     };
 }
 

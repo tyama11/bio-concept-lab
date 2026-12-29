@@ -9,6 +9,8 @@ export interface ActionPotentialState {
     whatIfNoRefractory: boolean; // 思考実験：もし「不応期」がなかったら？
     isPlaying: boolean;
     hasTriggered: boolean;
+    loop: boolean;
+    speed: 0.5 | 1 | 2;
 }
 
 export interface ActionPotentialSnapshot {
@@ -36,6 +38,8 @@ export function createInitialActionPotentialState(): ActionPotentialState {
         whatIfNoRefractory: false,
         isPlaying: false,
         hasTriggered: false,
+        loop: false,
+        speed: 1,
     };
 }
 
