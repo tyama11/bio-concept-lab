@@ -42,7 +42,7 @@ import {
     renderTranscriptionSvg,
 } from './renderers.js';
 
-let activeLab        = 'transcription';
+let activeLab        = 'chromosome-cell-cycle';
 let currentEmbedSrc = '';
 let trState                     = createInitialTranscriptionState();
 let gmState                     = createInitialGametogenesisState();
@@ -705,7 +705,9 @@ function init()       {
     panel.addEventListener('input', handlePanelInput);
 
     renderAll();
-    openStoryModal('intro');
+    if (isStoryLab(activeLab)) {
+        openStoryModal('intro');
+    }
     window.requestAnimationFrame(tick);
 }
 

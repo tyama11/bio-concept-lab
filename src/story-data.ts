@@ -22,7 +22,7 @@ export interface LabStory {
 export const LAB_STORIES: Record<LabStory['labId'], LabStory> = {
     transcription: {
         labId: 'transcription',
-        badge: 'ラボ① 遺伝子の発現調節',
+        badge: '4. 遺伝子の発現調節（生物）',
         question: 'なぜ真核生物の転写には「基本転写因子」と「転写調節因子」の両方が必要なの？',
         purpose:
             'DNAからmRNAをつくる「転写」は一見シンプルですが、真核生物では多くのタンパク質が関わります。分子を1つずつON/OFFしたり「もし調節因子が不要だったら？」を試したりして、細胞分化を支える仕組みを突き止めましょう。',
@@ -41,11 +41,11 @@ export const LAB_STORIES: Record<LabStory['labId'], LabStory> = {
         whyBiologyWorksThisWay:
             'もし全細胞に共通の「基本転写因子」だけで100%転写できてしまうと、目の水晶体や神経細胞でも肝臓のタンパク質が作られてしまい、細胞の役割分担ができなくなります。2段階のスイッチだからこそ、精巧な細胞分化が成り立つのです。',
         nextLabId: 'gametogenesis',
-        nextLabLabel: '次へ：🥚 生殖細胞形成ラボ',
+        nextLabLabel: '次へ：5. 🥚 生殖細胞形成',
     },
     gametogenesis: {
         labId: 'gametogenesis',
-        badge: 'ラボ② 生殖と発生・減数分裂',
+        badge: '5. 生殖と発生・減数分裂（生物）',
         question: '始原生殖細胞から精子と卵ができるまで、染色体・DNA量・細胞の大きさはどう変わるの？',
         purpose:
             '始原生殖細胞から精原細胞・卵原細胞を経て、減数分裂で精子（4個）や卵（1個＋極体3個）ができる流れは混乱しやすい単元です。ステップを進めながら核相・DNA量グラフと「もし不等分裂しなかったら？」を確かめましょう。',
@@ -63,12 +63,12 @@ export const LAB_STORIES: Record<LabStory['labId'], LabStory> = {
         ],
         whyBiologyWorksThisWay:
             '減数分裂で染色体数を半分（2n→n）にしておかないと受精のたびに染色体が倍増（4n→8n…）してしまい、卵が均等分裂をしてしまうと発生に必要な栄養が 1/4 に不足してしまいます。',
-        nextLabId: 'replication',
-        nextLabLabel: '次へ：🔗 DNA複製フォークラボ',
+        nextLabId: 'action-potential',
+        nextLabLabel: '次へ：6. ⚡ 活動電位・伝導',
     },
     replication: {
         labId: 'replication',
-        badge: 'ラボ③ DNAの複製',
+        badge: '3. DNAの複製（生物）',
         question: 'なぜDNA複製では、片方だけ「岡崎フラグメント」というブツ切れの作り方をするの？',
         purpose:
             '二本鎖DNAをほどいてコピーするとき、上側の鎖は一気に連続合成されるのに、下側の鎖は短い断片を後ろ向きにつくってつなぎ合わせます。複製フォークを動かして、この一見回りくどい仕組みの理由を解き明かしましょう。',
@@ -86,12 +86,12 @@ export const LAB_STORIES: Record<LabStory['labId'], LabStory> = {
         ],
         whyBiologyWorksThisWay:
             'もしDNAポリメラーゼが両方向に伸ばせるなら岡崎フラグメントは不要ですが、実際の酵素は 5\'→3\' 方向にしかつなげない制約があります。逆向きの鎖を少しずつ後ろ向きに縫うことで、2本鎖を同時に素早く複製しているのです。',
-        nextLabId: 'action-potential',
-        nextLabLabel: '次へ：⚡ 活動電位・伝導ラボ',
+        nextLabId: 'transcription',
+        nextLabLabel: '次へ：4. 🧬 転写調節ラボ',
     },
     'action-potential': {
         labId: 'action-potential',
-        badge: 'ラボ④ 神経の興奮と伝導',
+        badge: '6. 生物の環境応答・神経（生物）',
         question: '活動電位はどうやって発生し、なぜ後ろに逆流せず一方向へ素早く伝わるの？',
         purpose:
             '神経繊維を伝わる電気信号（興奮）は、Na⁺チャネルとK⁺チャネルの絶妙なタイミングの開閉で生み出されます。刺激の強さや神経の種類を変えたり、「不応期なし」を試したりして、正確な情報伝達の秘密を確かめましょう。',
@@ -110,7 +110,7 @@ export const LAB_STORIES: Record<LabStory['labId'], LabStory> = {
         whyBiologyWorksThisWay:
             'もし「不応期」がないと、隣に伝わった興奮がすぐ後ろの区画を再び興奮させてしまい、信号が軸索上を左右に往復し続けてしまいます。不応期があるからこそ、脳や筋肉へ正しい向きに1回ずつ信号が届くのです。',
         nextLabId: 'chromosome-cell-cycle',
-        nextLabLabel: '次へ：🔬 細胞周期と染色体ラボ',
+        nextLabLabel: '最初へ：1. 🔬 細胞周期と染色体',
     },
 };
 
